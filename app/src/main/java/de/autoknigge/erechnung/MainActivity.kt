@@ -44,6 +44,7 @@ class MainActivity : AppCompatActivity() {
         private val PANEL = Color.parseColor("#1A2C20")
         private val FIELD = Color.parseColor("#0F1B14")
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+        private const val KATALOG_URL = "https://autoknigge.de/e-rechnung/kataloge/"
         private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
     }
 
@@ -275,18 +276,46 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun fetch(url: String): String? = try {
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 10000; c.readTimeout = 20000
+        if (c.responseCode == 200) c.inputStream.use { String(it.readBytes(), Charsets.UTF_8) } else null
+    } catch (e: Exception) { null }
+
+    private fun downloadCatalog() {
+        Toast.makeText(this, "Liste wird geladen …", Toast.LENGTH_SHORT).show()
+        Thread {
+            val idx = fetch(KATALOG_URL + "index.json")
+            val list = try {
+                val a = org.json.JSONObject(idx ?: "").getJSONArray("kataloge")
+                (0 until a.length()).map { a.getJSONObject(it) }
+            } catch (e: Exception) { null }
+            runOnUiThread {
+                if (list == null || list.isEmpty()) {
+                    Toast.makeText(this, "Keine Verbindung oder keine Kataloge gefunden. Du kannst auch eine Katalogdatei importieren.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val names = list.map { it.optString("name") + "\n" + it.optString("beschreibung") }.toTypedArray()
+                AlertDialog.Builder(this).setTitle("Katalog wählen").setItems(names) { _, w ->
+                    val file = list[w].optString("datei")
+                    Thread {
+                        val parsed = fetch(KATALOG_URL + file)?.let { Store.parseCatalog(it) }
+                        runOnUiThread {
+                            if (parsed == null || parsed.second.isEmpty()) Toast.makeText(this, "Download fehlgeschlagen.", Toast.LENGTH_LONG).show()
+                            else { mergeCatalog(parsed.second, parsed.first); catalog() }
+                        }
+                    }.start()
+                }.setNegativeButton("Abbrechen", null).show()
+            }
+        }.start()
+    }
+
     private fun catalog() {
         current = { catalog() }
         backStack.clear(); backStack.add { home() }
         show("Positionskatalog", { backStack.clear(); home() }) { col ->
             col.addView(tv("Vorlagen für Rechnungspositionen. Beim Schreiben einer Rechnung wählst du sie mit „＋ Aus Katalog“. Tippe auf einen Eintrag, um Preis, Einheit oder Steuersatz einzutragen.", 13f, DIM), lp(2, 8))
-            col.addView(button("Autowerkstatt-Katalog laden", true) {
-                try {
-                    val t = resources.openRawResource(R.raw.katalog_autowerkstatt).use { String(it.readBytes(), Charsets.UTF_8) }
-                    Store.parseCatalog(t)?.let { mergeCatalog(it.second, it.first) }
-                } catch (e: Exception) {}
-                catalog()
-            }, lp(4))
+            col.addView(button("Katalog für mein Gewerbe herunterladen", true) { downloadCatalog() }, lp(4))
             col.addView(button("Katalogdatei importieren") { try { catPicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
             col.addView(button("Katalog als Datei teilen") {
                 if (data.catalog.isEmpty()) { Toast.makeText(this, "Der Katalog ist leer.", Toast.LENGTH_SHORT).show(); return@button }
@@ -385,7 +414,7 @@ class MainActivity : AppCompatActivity() {
     /** Auswahl aus dem Katalog: erst Suchfeld mit Treffern, bei leerem Feld Gruppen. */
     private fun chooseFromCatalog(done: (Position) -> Unit) {
         if (data.catalog.isEmpty()) {
-            AlertDialog.Builder(this).setMessage("Der Katalog ist noch leer. Unter „Positionskatalog“ kannst du den Autowerkstatt-Katalog laden oder eine Katalogdatei importieren.")
+            AlertDialog.Builder(this).setMessage("Der Katalog ist noch leer. Unter „Positionskatalog“ kannst du einen Katalog für dein Gewerbe herunterladen oder eine Katalogdatei importieren.")
                 .setPositiveButton("Zum Katalog") { _, _ -> catalog() }.setNegativeButton("Schließen", null).show()
             return
         }
