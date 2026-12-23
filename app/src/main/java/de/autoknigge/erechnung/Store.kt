@@ -15,7 +15,9 @@ class Data(
     var prefix: String = "RE-",
     var kleinunternehmer: Boolean = false,
     var payDays: Int = 14,
-    var catalog: MutableList<CatItem> = mutableListOf()
+    var catalog: MutableList<CatItem> = mutableListOf(),
+    var defaultVat: Double = 19.0,
+    var autoCatalog: Boolean = true
 )
 
 /** Eintrag im Positionskatalog (Vorlage für eine Rechnungsposition). */
@@ -69,7 +71,7 @@ object Store {
         put("customers", JSONArray().apply { d.customers.forEach { put(partyToJson(it)) } })
         put("invoices", JSONArray().apply { d.invoices.forEach { put(invToJson(it)) } })
         put("prefix", d.prefix); put("kleinunternehmer", d.kleinunternehmer); put("payDays", d.payDays)
-        put("catalog", catToJson(d.catalog))
+        put("catalog", catToJson(d.catalog)); put("defaultVat", d.defaultVat); put("autoCatalog", d.autoCatalog)
     }.toString()
 
     fun catToJson(l: List<CatItem>) = JSONArray().apply {
@@ -107,7 +109,7 @@ object Store {
             customers = (0 until cs.length()).map { partyFrom(cs.getJSONObject(it)) }.toMutableList(),
             invoices = (0 until iv.length()).map { invFrom(iv.getJSONObject(it)) }.toMutableList(),
             prefix = o.optString("prefix", "RE-"), kleinunternehmer = o.optBoolean("kleinunternehmer"), payDays = o.optInt("payDays", 14),
-            catalog = catFrom(o.optJSONArray("catalog"))
+            catalog = catFrom(o.optJSONArray("catalog")), defaultVat = o.optDouble("defaultVat", 19.0), autoCatalog = o.optBoolean("autoCatalog", true)
         )
     } catch (e: Exception) { null }
 

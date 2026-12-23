@@ -243,8 +243,14 @@ class MainActivity : AppCompatActivity() {
         current = { home() }
         backStack.clear()
         show("", null) { col ->
-            col.addView(tv("E-Rechnung", 28f, GOLD, true), lp(6))
-            col.addView(tv("Rechnungen und Gutschriften als XRechnung und ZUGFeRD", 13f, DIM), lp(2, 6))
+            val fl = android.widget.FrameLayout(this)
+            fl.addView(android.widget.ImageView(this).apply {
+                setImageResource(R.drawable.querlogo); adjustViewBounds = true; scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                contentDescription = "E-Rechnung"
+            }, android.widget.FrameLayout.LayoutParams(MATCH, WRAP))
+            fl.addView(tv(BuildConfig.VERSION_NAME.substringAfterLast('.').takeLast(3), 12f, GOLD, true).apply { setShadowLayer(4f, 0f, 0f, Color.BLACK) },
+                android.widget.FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = dp(10); rightMargin = dp(14) })
+            col.addView(fl, lp(0, 6))
             if (data.company.name.isBlank()) {
                 val c = card(col)
                 c.addView(tv("Zuerst: Dein Unternehmen eintragen (Name, Anschrift, Steuernummer, IBAN).", 14f, BAD))
@@ -310,6 +316,37 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    private fun pickVat(done: (Double) -> Unit) {
+        val opts = arrayOf("19 %", "7 %", "0 %", "Anderer Satz …")
+        AlertDialog.Builder(this).setTitle("Steuersatz").setItems(opts) { _, w ->
+            if (w < 3) done(doubleArrayOf(19.0, 7.0, 0.0)[w])
+            else {
+                val e = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL; hint = "z. B. 20" }
+                AlertDialog.Builder(this).setTitle("Steuersatz in %").setView(e)
+                    .setPositiveButton("OK") { _, _ -> e.text.toString().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..30.0 }?.let(done) }
+                    .setNegativeButton("Abbrechen", null).show()
+            }
+        }.show()
+    }
+
+    private fun changeCatalogVat() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
+        val from = field(box, "Alter Satz in % (z. B. 19)", "19", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val to = field(box, "Neuer Satz in % (z. B. 20)", "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        AlertDialog.Builder(this).setTitle("Steuersatz im Katalog ändern").setView(box)
+            .setPositiveButton("Ändern") { _, _ ->
+                val f = from.text.toString().replace(',', '.').toDoubleOrNull()
+                val t = to.text.toString().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..30.0 }
+                if (f == null || t == null) { Toast.makeText(this, "Bitte beide Sätze eintragen.", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+                var n = 0
+                data.catalog.replaceAll { c -> if (c.vat == f) { n++; c.copy(vat = t) } else c }
+                if (data.defaultVat == f) data.defaultVat = t
+                persist()
+                Toast.makeText(this, "$n Katalogeinträge geändert", Toast.LENGTH_LONG).show()
+                catalog()
+            }.setNegativeButton("Abbrechen", null).show()
+    }
+
     private fun catalog() {
         current = { catalog() }
         backStack.clear(); backStack.add { home() }
@@ -328,6 +365,7 @@ class MainActivity : AppCompatActivity() {
                     }, "Katalog teilen"))
                 } catch (e: Exception) {}
             }, lp(8))
+            col.addView(button("Steuersatz im ganzen Katalog ändern") { changeCatalogVat() }, lp(8))
             col.addView(button("＋ Eigener Eintrag") {
                 editCatItem(CatItem("910 Sonstiges", "")) { n -> if (n != null && n.text.isNotBlank()) { data.catalog.add(n); persist(); catalog() } }
             }, lp(8))
@@ -399,8 +437,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(unitB, lp(10))
         val vatB = button("USt-Satz: ${vat.toString().removeSuffix(".0")} %") {}
         vatB.setOnClickListener {
-            val opts = arrayOf("19 %", "7 %", "0 %")
-            AlertDialog.Builder(this).setItems(opts) { _, w -> vat = doubleArrayOf(19.0, 7.0, 0.0)[w]; vatB.text = "USt-Satz: ${opts[w]}" }.show()
+            pickVat { v -> vat = v; vatB.text = "USt-Satz: ${v.toString().removeSuffix(".0")} %" }
         }
         box.addView(vatB, lp(8))
         val b = AlertDialog.Builder(this).setTitle("Katalogeintrag").setView(ScrollView(this).also { it.addView(box) })
@@ -525,7 +562,14 @@ class MainActivity : AppCompatActivity() {
                 text = "Kleinunternehmer (§ 19 UStG): keine Umsatzsteuer ausweisen"; setTextColor(INK); isChecked = data.kleinunternehmer
             }
             col.addView(klein, lp(12))
+            val vatF = field(col, "Standard-Steuersatz für neue Positionen in % (z. B. 19)", data.defaultVat.toString().removeSuffix(".0"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            val auto = CheckBox(this).apply {
+                text = "Neue Positionen automatisch im Katalog merken"; setTextColor(INK); isChecked = data.autoCatalog
+            }
+            col.addView(auto, lp(8))
             col.addView(button("Speichern", true) {
+                data.defaultVat = vatF.text.toString().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..30.0 } ?: 19.0
+                data.autoCatalog = auto.isChecked
                 data.company = read()
                 data.prefix = prefix.text.toString().trim().ifBlank { "RE-" }
                 data.payDays = days.text.toString().toIntOrNull() ?: 14
@@ -627,7 +671,7 @@ class MainActivity : AppCompatActivity() {
             }
             klein.setOnCheckedChangeListener { _, _ -> inv = collect(); redraw() }
             col.addView(button("＋ Position") {
-                editPosition(Position(vat = if (klein.isChecked) 0.0 else 19.0)) { np ->
+                editPosition(Position(vat = if (klein.isChecked) 0.0 else data.defaultVat)) { np ->
                     inv = collect()
                     if (np != null) inv = inv.copy(positions = inv.positions + np)
                     redraw()
@@ -703,8 +747,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(unitB, lp(10))
         val vatB = button("USt-Satz: ${vat.toString().removeSuffix(".0")} %") {}
         vatB.setOnClickListener {
-            val opts = arrayOf("19 %", "7 %", "0 %")
-            AlertDialog.Builder(this).setItems(opts) { _, w -> vat = doubleArrayOf(19.0, 7.0, 0.0)[w]; vatB.text = "USt-Satz: ${opts[w]}" }.show()
+            pickVat { v -> vat = v; vatB.text = "USt-Satz: ${v.toString().removeSuffix(".0")} %" }
         }
         box.addView(vatB, lp(8))
         var picking = false
@@ -735,8 +778,12 @@ class MainActivity : AppCompatActivity() {
         val sv = ScrollView(this).also { it.addView(box) }
         val b = AlertDialog.Builder(this).setTitle("Position").setView(sv)
             .setPositiveButton("OK") { _, _ ->
-                done(Position(d.text.toString().trim(), q.text.toString().replace(',', '.').toDoubleOrNull() ?: 1.0, unit,
-                    price.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0, vat))
+                val np = Position(d.text.toString().trim(), q.text.toString().replace(',', '.').toDoubleOrNull() ?: 1.0, unit,
+                    price.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0, vat)
+                if (data.autoCatalog && np.desc.isNotBlank() && data.catalog.none { it.text.equals(np.desc, true) }) {
+                    data.catalog.add(CatItem("990 Eigene Positionen", np.desc, np.unit, np.price, np.vat)); persist()
+                }
+                done(np)
             }.setNegativeButton("Abbrechen", null)
         if (p.desc.isNotBlank() || p.price != 0.0) b.setNeutralButton("Löschen") { _, _ -> done(null) }
         b.show()

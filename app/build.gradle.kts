@@ -39,9 +39,8 @@ android {
             providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }
                 .standardOutput.asText.get().trim().toInt()
         }.getOrDefault(0)
-        val step = (commits - 1).coerceAtLeast(0)
         versionCode = 100 + commits
-        versionName = "${1 + step / 10}.${step % 10}"
+        versionName = "1.$commits"
 
         manifestPlaceholders["appLabel"] = if (testBuild) "E-Rechnung Test" else "E-Rechnung"
         manifestPlaceholders["admobAppId"] = if (testBuild) "ca-app-pub-3940256099942544~3347511713" else admobAppId
