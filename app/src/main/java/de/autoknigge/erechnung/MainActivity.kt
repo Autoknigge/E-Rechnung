@@ -336,13 +336,13 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("Löschen") { _, _ -> data.catalog.clear(); persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
             }, lp(8))
             col.addView(tv("${data.catalog.size} Einträge", 15f, GOLD, true), lp(16, 4))
-            val q = field(col, "Suchen", "")
+            val q = field(col, "Suchen: Nummer (z. B. 61) oder Anfang (z. B. kup)", "")
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(box, lp(6))
             fun fill() {
                 box.removeAllViews()
                 val f = q.text.toString().trim().lowercase()
-                val list = data.catalog.filter { f.isBlank() || it.text.lowercase().contains(f) || it.cat.lowercase().contains(f) }
+                val list = if (f.isBlank()) data.catalog else catSearch(f, 500)
                 var lastMain = ""
                 for ((cat, its) in list.groupBy { it.cat }.toSortedMap()) {
                     val main = mainGroup(cat)
@@ -419,14 +419,14 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(6), dp(14), 0) }
-        val q = field(box, "Suchen (z. B. Bremse, Öl, Reifen)", "")
+        val q = field(box, "Suchen: Nummer (z. B. 61) oder Anfang (z. B. kup)", "")
         val lv = android.widget.ListView(this)
         box.addView(lv, LinearLayout.LayoutParams(MATCH, dp(360)))
         var shown: List<CatItem> = emptyList()
         val dlg = AlertDialog.Builder(this).setTitle("Aus Katalog").setView(box).setNegativeButton("Abbrechen", null).create()
         fun fill() {
             val f = q.text.toString().trim().lowercase()
-            shown = if (f.isBlank()) data.catalog.take(60) else data.catalog.filter { it.text.lowercase().contains(f) || it.cat.lowercase().contains(f) }.take(100)
+            shown = if (f.isBlank()) data.catalog.take(60) else catSearch(f, 100)
             lv.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, shown.map { it.text + (if (it.price != 0.0) "  –  " + money(bd(it.price)) + " €" else "") })
         }
         q.addTextChangedListener(object : android.text.TextWatcher {
@@ -672,9 +672,26 @@ class MainActivity : AppCompatActivity() {
         }.show()
     }
 
+    /** Suche im Katalog: Ziffern = Gruppennummer (z. B. 61 oder 610), sonst alle Wörter als Wortanfang in Text oder Gruppe (z. B. "kup" = Kupplung). */
+    private fun catSearch(q: String, max: Int): List<CatItem> {
+        val f = q.trim().lowercase()
+        if (f.isBlank()) return emptyList()
+        val res = if (f.all { it.isDigit() }) data.catalog.filter { it.cat.startsWith(f) }
+        else {
+            val parts = f.split(Regex("\\s+"))
+            data.catalog.filter { c ->
+                val words = (c.text + " " + c.cat).lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+                parts.all { p -> words.any { w -> w.startsWith(p) } }
+            }
+        }
+        return res.sortedBy { if (it.text.lowercase().startsWith(f)) 0 else 1 }.take(max)
+    }
+
     private fun editPosition(p: Position, done: (Position?) -> Unit) {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
         val d = field(box, "Beschreibung", p.desc)
+        val sug = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(sug)
         val q = field(box, "Menge", p.qty.toString().removeSuffix(".0"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val price = field(box, "Einzelpreis netto in €", if (p.price == 0.0) "" else p.price.toString().removeSuffix(".0"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         var unit = p.unit
@@ -690,6 +707,31 @@ class MainActivity : AppCompatActivity() {
             AlertDialog.Builder(this).setItems(opts) { _, w -> vat = doubleArrayOf(19.0, 7.0, 0.0)[w]; vatB.text = "USt-Satz: ${opts[w]}" }.show()
         }
         box.addView(vatB, lp(8))
+        var picking = false
+        d.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (picking) return
+                sug.removeAllViews()
+                val t = s?.toString()?.trim() ?: ""
+                if (t.length < 3 && !(t.isNotEmpty() && t.all { it.isDigit() })) return
+                for (c in catSearch(t, 6)) {
+                    sug.addView(tv("${c.text}   ·   ${c.cat.substringBefore(' ')}" + (if (c.price != 0.0) "   ·   " + money(bd(c.price)) + " €" else ""), 14f, GOLD).apply {
+                        setPadding(dp(8), dp(9), dp(8), dp(9))
+                        setOnClickListener {
+                            picking = true
+                            d.setText(c.text); d.setSelection(c.text.length)
+                            picking = false
+                            unit = c.unit; vat = c.vat
+                            unitB.text = "Einheit: ${unitName(unit)}"; vatB.text = "USt-Satz: ${vat.toString().removeSuffix(".0")} %"
+                            if (c.price != 0.0) price.setText(c.price.toString().removeSuffix(".0"))
+                            sug.removeAllViews()
+                        }
+                    })
+                }
+            }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
         val sv = ScrollView(this).also { it.addView(box) }
         val b = AlertDialog.Builder(this).setTitle("Position").setView(sv)
             .setPositiveButton("OK") { _, _ ->
