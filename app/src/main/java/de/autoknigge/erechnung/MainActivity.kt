@@ -622,7 +622,7 @@ class MainActivity : AppCompatActivity() {
                 "Mit E-Rechnung schreibst du Rechnungen und Gutschriften im Format XRechnung (XML) oder ZUGFeRD (PDF mit eingebetteter XML-Datei). " +
                     "Beide folgen der europäischen Norm EN 16931.\n\n" +
                     "Pflicht in Deutschland: Empfangen können müssen alle Unternehmen seit 1.1.2025. Ausstellen müssen Unternehmen mit über 800.000 € Vorjahresumsatz ab 1.1.2027, alle anderen inländischen B2B-Umsätze ab 1.1.2028. Kleinbetragsrechnungen bis 250 € und Kleinunternehmer sind beim Ausstellen ausgenommen.\n\n" +
-                    "Hinweis: Das ZUGFeRD-PDF enthält die Rechnungsdaten als XML. Es ist kein zertifiziertes PDF/A-3. Die App ersetzt keine Steuerberatung.", 14f, INK), lp(4))
+                    "Das ZUGFeRD-PDF enthält die Rechnungsdaten als XML und ist im Format PDF/A-3b aufgebaut. Die App ersetzt keine Steuerberatung.", 14f, INK), lp(4))
             (adLink.parent as? ViewGroup)?.removeView(adLink)
             col.addView(adLink, lp(14))
             col.addView(button("Datenschutz") { Ui.openUrl(this, URL_PRIVACY) }, lp(8))
