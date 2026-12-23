@@ -86,28 +86,30 @@ class MainActivity : AppCompatActivity() {
         current()
     }
 
+    /**
+     * Übernimmt einen Katalog. Die Artikelnummern bleiben so, wie sie im Katalog stehen (jeder Katalog zählt ab 001).
+     * Schon vorhandene Einträge werden an Gruppe und Nummer des Katalogs angepasst, Preis, Einheit und Steuersatz bleiben.
+     * Gleiche Nummern aus verschiedenen Katalogen sind erlaubt, sie unterscheiden sich durch die Gruppe.
+     */
     private fun mergeCatalog(items: List<CatItem>, name: String) {
-        val have = data.catalog.map { it.cat + "|" + it.text }.toHashSet()
-        val byText = HashMap<String, Int>()
-        data.catalog.forEachIndexed { i, c -> byText.putIfAbsent(c.text, i) }
-        // Schon vorhandene Einträge mit geänderter Gruppe: Gruppe und Nummer aktualisieren, Preis, Einheit und Steuersatz bleiben
-        val moved = HashMap<Int, CatItem>()
+        val byKey = HashMap<String, Int>()
+        val byText = HashMap<String, MutableList<Int>>()
+        data.catalog.forEachIndexed { i, c -> byKey.putIfAbsent(c.cat + "|" + c.text, i); byText.getOrPut(c.text) { mutableListOf() }.add(i) }
+        val taken = HashSet<Int>()
         val fresh = ArrayList<CatItem>()
+        var updated = 0; var same = 0
         for (it in items) {
-            if (!have.add(it.cat + "|" + it.text)) continue
-            val i = byText[it.text]
-            if (i != null && !moved.containsKey(i) && data.catalog[i].cat != it.cat) moved[i] = it else fresh.add(it)
+            val nr = if (it.nr.isNotBlank() && it.nr.all { ch -> ch.isDigit() }) it.nr else ""
+            val i = byKey[it.cat + "|" + it.text] ?: byText[it.text]?.firstOrNull { j -> j !in taken && data.catalog[j].cat != it.cat }
+            if (i != null && taken.add(i)) {
+                val old = data.catalog[i]
+                if (old.cat != it.cat || (nr.isNotBlank() && old.nr != nr)) { data.catalog[i] = old.copy(cat = it.cat, nr = nr); updated++ } else same++
+            } else if (i != null) same++ else fresh.add(it.copy(nr = nr))
         }
-        for ((i, n) in moved) data.catalog[i] = data.catalog[i].copy(cat = n.cat, nr = "")
-        val used = data.catalog.map { it.nr }.filter { it.isNotBlank() }.toHashSet()
-        for ((i, n) in moved) if (n.nr.isNotBlank() && n.nr.all { ch -> ch.isDigit() } && used.add(n.nr)) data.catalog[i] = data.catalog[i].copy(nr = n.nr)
-        val add = fresh.map {
-            if (it.nr.isNotBlank() && it.nr.all { ch -> ch.isDigit() } && used.add(it.nr)) it else it.copy(nr = "")
-        }
-        data.catalog.addAll(add)
+        data.catalog.addAll(fresh)
         assignNumbers(data.catalog)
         persist()
-        Toast.makeText(this, "$name: ${add.size} neue Einträge, ${moved.size} aktualisiert, ${items.size - add.size - moved.size} schon vorhanden", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "$name: ${fresh.size} neue Einträge, $updated aktualisiert, $same schon vorhanden", Toast.LENGTH_LONG).show()
     }
 
     private val xmlPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
