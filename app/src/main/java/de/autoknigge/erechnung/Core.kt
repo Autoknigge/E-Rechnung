@@ -55,7 +55,7 @@ data class Invoice(
 )
 
 val UNITS: List<Pair<String, String>> = listOf(
-    "C62" to "Stück", "HUR" to "Stunde", "DAY" to "Tag", "LS" to "Pauschale",
+    "C62" to "Stück", "HUR" to "Stunde", "DAY" to "Tag", "LS" to "Pauschale", "SET" to "Satz",
     "KMT" to "km", "KGM" to "kg", "MTR" to "m", "MTK" to "m²", "LTR" to "Liter"
 )
 

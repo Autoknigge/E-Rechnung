@@ -14,8 +14,12 @@ class Data(
     var invoices: MutableList<Invoice> = mutableListOf(),
     var prefix: String = "RE-",
     var kleinunternehmer: Boolean = false,
-    var payDays: Int = 14
+    var payDays: Int = 14,
+    var catalog: MutableList<CatItem> = mutableListOf()
 )
+
+/** Eintrag im Positionskatalog (Vorlage für eine Rechnungsposition). */
+data class CatItem(val cat: String, val text: String, val unit: String = "C62", val price: Double = 0.0, val vat: Double = 19.0)
 
 object Store {
     private fun file(ctx: Context) = File(ctx.filesDir, "daten.json")
@@ -65,7 +69,34 @@ object Store {
         put("customers", JSONArray().apply { d.customers.forEach { put(partyToJson(it)) } })
         put("invoices", JSONArray().apply { d.invoices.forEach { put(invToJson(it)) } })
         put("prefix", d.prefix); put("kleinunternehmer", d.kleinunternehmer); put("payDays", d.payDays)
+        put("catalog", catToJson(d.catalog))
     }.toString()
+
+    fun catToJson(l: List<CatItem>) = JSONArray().apply {
+        l.forEach { put(JSONObject().put("kat", it.cat).put("text", it.text).put("einheit", it.unit).put("preis", it.price).put("ust", it.vat)) }
+    }
+
+    fun catFrom(a: JSONArray?): MutableList<CatItem> {
+        val out = mutableListOf<CatItem>()
+        if (a == null) return out
+        for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue
+            val t = o.optString("text").trim()
+            if (t.isBlank()) continue
+            out += CatItem(o.optString("kat", "Sonstiges").ifBlank { "Sonstiges" }.trim(), t, o.optString("einheit", "C62").ifBlank { "C62" }, o.optDouble("preis", 0.0).let { if (it.isNaN()) 0.0 else it }, o.optDouble("ust", 19.0).let { if (it.isNaN()) 19.0 else it })
+        }
+        return out
+    }
+
+    /** Liest eine Katalogdatei (Format "e-rechnung-katalog"); null, wenn die Datei nicht passt. */
+    fun parseCatalog(text: String): Pair<String, List<CatItem>>? = try {
+        val o = JSONObject(text)
+        if (o.optString("format") != "e-rechnung-katalog") null
+        else Pair(o.optString("name", "Katalog"), catFrom(o.optJSONArray("positionen")))
+    } catch (e: Exception) { null }
+
+    fun catalogFile(name: String, l: List<CatItem>): String = JSONObject().put("format", "e-rechnung-katalog").put("version", 1)
+        .put("name", name).put("positionen", catToJson(l)).toString(1)
 
     fun fromJson(text: String): Data? = try {
         val o = JSONObject(text)
@@ -75,7 +106,8 @@ object Store {
             company = partyFrom(o.optJSONObject("company") ?: JSONObject()),
             customers = (0 until cs.length()).map { partyFrom(cs.getJSONObject(it)) }.toMutableList(),
             invoices = (0 until iv.length()).map { invFrom(iv.getJSONObject(it)) }.toMutableList(),
-            prefix = o.optString("prefix", "RE-"), kleinunternehmer = o.optBoolean("kleinunternehmer"), payDays = o.optInt("payDays", 14)
+            prefix = o.optString("prefix", "RE-"), kleinunternehmer = o.optBoolean("kleinunternehmer"), payDays = o.optInt("payDays", 14),
+            catalog = catFrom(o.optJSONArray("catalog"))
         )
     } catch (e: Exception) { null }
 

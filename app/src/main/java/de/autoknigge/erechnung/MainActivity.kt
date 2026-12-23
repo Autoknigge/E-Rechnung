@@ -76,6 +76,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val catPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val parsed = try { contentResolver.openInputStream(uri)?.use { Store.parseCatalog(String(it.readBytes(), Charsets.UTF_8)) } } catch (e: Exception) { null }
+            if (parsed == null || parsed.second.isEmpty()) Toast.makeText(this, "Das ist keine gültige Katalogdatei.", Toast.LENGTH_LONG).show()
+            else mergeCatalog(parsed.second, parsed.first)
+        }
+        current()
+    }
+
+    private fun mergeCatalog(items: List<CatItem>, name: String) {
+        val have = data.catalog.map { it.cat + "|" + it.text }.toHashSet()
+        val add = items.filter { have.add(it.cat + "|" + it.text) }
+        data.catalog.addAll(add)
+        persist()
+        Toast.makeText(this, "$name: ${add.size} neue Einträge, ${items.size - add.size} schon vorhanden", Toast.LENGTH_LONG).show()
+    }
+
     private val xmlPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importPick(uri)
     }
@@ -248,6 +265,7 @@ class MainActivity : AppCompatActivity() {
             col.addView(row, lp(18))
             row.addView(button("Kunden") { customers() })
             row.addView(button("Mein Unternehmen") { company() }, lp(8))
+            row.addView(button("Positionskatalog") { catalog() }, lp(8))
             row.addView(button("Archiv und Sicherung") { archive() }, lp(8))
             row.addView(button("E-Rechnung lesen (XML oder PDF)") { try { xmlPicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
             row.addView(button("Info") { info() }, lp(8))
@@ -255,6 +273,129 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { Ui.openUrl(this@MainActivity, URL_HOME) }; gravity = Gravity.CENTER
             }, lp(18))
         }
+    }
+
+    private fun catalog() {
+        current = { catalog() }
+        backStack.clear(); backStack.add { home() }
+        show("Positionskatalog", { backStack.clear(); home() }) { col ->
+            col.addView(tv("Vorlagen für Rechnungspositionen. Beim Schreiben einer Rechnung wählst du sie mit „＋ Aus Katalog“. Tippe auf einen Eintrag, um Preis, Einheit oder Steuersatz einzutragen.", 13f, DIM), lp(2, 8))
+            col.addView(button("Autowerkstatt-Katalog laden", true) {
+                try {
+                    val t = resources.openRawResource(R.raw.katalog_autowerkstatt).use { String(it.readBytes(), Charsets.UTF_8) }
+                    Store.parseCatalog(t)?.let { mergeCatalog(it.second, it.first) }
+                } catch (e: Exception) {}
+                catalog()
+            }, lp(4))
+            col.addView(button("Katalogdatei importieren") { try { catPicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
+            col.addView(button("Katalog als Datei teilen") {
+                if (data.catalog.isEmpty()) { Toast.makeText(this, "Der Katalog ist leer.", Toast.LENGTH_SHORT).show(); return@button }
+                try {
+                    val f = File(File(cacheDir, "teilen").also { it.mkdirs() }, "Katalog.json")
+                    f.writeText(Store.catalogFile("Katalog", data.catalog))
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                        type = "application/json"; putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(this@MainActivity, "$packageName.files", f))
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }, "Katalog teilen"))
+                } catch (e: Exception) {}
+            }, lp(8))
+            col.addView(button("＋ Eigener Eintrag") {
+                editCatItem(CatItem("Eigene", "")) { n -> if (n != null && n.text.isNotBlank()) { data.catalog.add(n); persist(); catalog() } }
+            }, lp(8))
+            if (data.catalog.isNotEmpty()) col.addView(button("Ganzen Katalog löschen") {
+                AlertDialog.Builder(this).setMessage("Alle ${data.catalog.size} Katalogeinträge löschen? Deine Rechnungen bleiben unverändert.")
+                    .setPositiveButton("Löschen") { _, _ -> data.catalog.clear(); persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
+            }, lp(8))
+            col.addView(tv("${data.catalog.size} Einträge", 15f, GOLD, true), lp(16, 4))
+            val q = field(col, "Suchen", "")
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(box, lp(6))
+            fun fill() {
+                box.removeAllViews()
+                val f = q.text.toString().trim().lowercase()
+                val list = data.catalog.filter { f.isBlank() || it.text.lowercase().contains(f) || it.cat.lowercase().contains(f) }
+                for ((cat, its) in list.groupBy { it.cat }) {
+                    box.addView(tv(cat, 15f, GOLD, true), lp(12, 2))
+                    for (it in its.take(300)) {
+                        val c = card(box, 4)
+                        c.addView(tv(it.text, 14f, INK))
+                        c.addView(tv((if (it.price == 0.0) "Preis offen" else money(it.price) + " €") + " · ${unitName(it.unit)} · ${it.vat.toString().removeSuffix(".0")} %", 12f, DIM), lp(2))
+                        c.setOnClickListener { _ ->
+                            editCatItem(it) { n ->
+                                val i = data.catalog.indexOf(it)
+                                if (i >= 0) { if (n == null) data.catalog.removeAt(i) else data.catalog[i] = n }
+                                persist(); fill()
+                            }
+                        }
+                    }
+                }
+                if (list.isEmpty()) box.addView(tv("Nichts gefunden.", 14f, DIM), lp(6))
+            }
+            q.addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(s: android.text.Editable?) { fill() }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            })
+            fill()
+        }
+    }
+
+    private fun editCatItem(it0: CatItem, done: (CatItem?) -> Unit) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
+        val cat = field(box, "Gruppe", it0.cat)
+        val d = field(box, "Beschreibung", it0.text)
+        val price = field(box, "Einzelpreis netto in €", if (it0.price == 0.0) "" else it0.price.toString().removeSuffix(".0"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        var unit = it0.unit
+        var vat = it0.vat
+        val unitB = button("Einheit: ${unitName(unit)}") {}
+        unitB.setOnClickListener {
+            AlertDialog.Builder(this).setItems(UNITS.map { u -> u.second }.toTypedArray()) { _, w -> unit = UNITS[w].first; unitB.text = "Einheit: ${unitName(unit)}" }.show()
+        }
+        box.addView(unitB, lp(10))
+        val vatB = button("USt-Satz: ${vat.toString().removeSuffix(".0")} %") {}
+        vatB.setOnClickListener {
+            val opts = arrayOf("19 %", "7 %", "0 %")
+            AlertDialog.Builder(this).setItems(opts) { _, w -> vat = doubleArrayOf(19.0, 7.0, 0.0)[w]; vatB.text = "USt-Satz: ${opts[w]}" }.show()
+        }
+        box.addView(vatB, lp(8))
+        val b = AlertDialog.Builder(this).setTitle("Katalogeintrag").setView(ScrollView(this).also { it.addView(box) })
+            .setPositiveButton("OK") { _, _ ->
+                done(CatItem(cat.text.toString().trim().ifBlank { "Sonstiges" }, d.text.toString().trim(), unit, price.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0, vat))
+            }.setNegativeButton("Abbrechen", null)
+        if (it0.text.isNotBlank()) b.setNeutralButton("Löschen") { _, _ -> done(null) }
+        b.show()
+    }
+
+    /** Auswahl aus dem Katalog: erst Suchfeld mit Treffern, bei leerem Feld Gruppen. */
+    private fun chooseFromCatalog(done: (Position) -> Unit) {
+        if (data.catalog.isEmpty()) {
+            AlertDialog.Builder(this).setMessage("Der Katalog ist noch leer. Unter „Positionskatalog“ kannst du den Autowerkstatt-Katalog laden oder eine Katalogdatei importieren.")
+                .setPositiveButton("Zum Katalog") { _, _ -> catalog() }.setNegativeButton("Schließen", null).show()
+            return
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(6), dp(14), 0) }
+        val q = field(box, "Suchen (z. B. Bremse, Öl, Reifen)", "")
+        val lv = android.widget.ListView(this)
+        box.addView(lv, LinearLayout.LayoutParams(MATCH, dp(360)))
+        var shown: List<CatItem> = emptyList()
+        val dlg = AlertDialog.Builder(this).setTitle("Aus Katalog").setView(box).setNegativeButton("Abbrechen", null).create()
+        fun fill() {
+            val f = q.text.toString().trim().lowercase()
+            shown = if (f.isBlank()) data.catalog.take(60) else data.catalog.filter { it.text.lowercase().contains(f) || it.cat.lowercase().contains(f) }.take(100)
+            lv.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, shown.map { it.text + (if (it.price != 0.0) "  –  " + money(it.price) + " €" else "") })
+        }
+        q.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) { fill() }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+        lv.setOnItemClickListener { _, _, i, _ ->
+            val it = shown[i]
+            dlg.dismiss()
+            done(Position(it.text, 1.0, it.unit, it.price, it.vat))
+        }
+        fill()
+        dlg.show()
     }
 
     private fun nextNumber(credit: Boolean): String {
@@ -447,7 +588,15 @@ class MainActivity : AppCompatActivity() {
                     redraw()
                 }
             }, lp(8), )
-            posBox.post { }
+            col.addView(button("＋ Aus Katalog") {
+                chooseFromCatalog { base ->
+                    editPosition(if (klein.isChecked) base.copy(vat = 0.0) else base) { np ->
+                        inv = collect()
+                        if (np != null) inv = inv.copy(positions = inv.positions + np)
+                        redraw()
+                    }
+                }
+            }, lp(8))
             col.addView(sumT, lp(10))
             if (inv.positions.size == 1 && inv.positions[0].desc.isBlank() && inv.positions[0].price == 0.0) inv = inv.copy(positions = emptyList())
             redraw()

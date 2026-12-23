@@ -1,0 +1,2570 @@
+{
+"format": "e-rechnung-katalog",
+"version": 1,
+"name": "Autowerkstatt",
+"hinweis": "Alle Preise sind leer und werden vom Betrieb selbst eingetragen. Netto, in Euro.",
+"positionen": [
+{
+"kat": "Arbeitszeit",
+"text": "Arbeitszeit Kfz-Mechatroniker",
+"einheit": "HUR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Arbeitszeit",
+"text": "Arbeitszeit Meister",
+"einheit": "HUR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Arbeitszeit",
+"text": "Arbeitszeit Hilfskraft / Auszubildender",
+"einheit": "HUR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Arbeitszeit",
+"text": "Diagnosezeit / Fehlersuche",
+"einheit": "HUR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Arbeitszeit",
+"text": "Arbeitszeit Karosserie",
+"einheit": "HUR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Arbeitszeit",
+"text": "Arbeitszeit Lackierer",
+"einheit": "HUR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Arbeitszeit",
+"text": "Arbeitszeit Elektrik / Elektronik",
+"einheit": "HUR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Arbeitszeit",
+"text": "Arbeitszeit Klimaanlage",
+"einheit": "HUR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Arbeitszeit",
+"text": "Probefahrt",
+"einheit": "HUR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Arbeitszeit",
+"text": "Arbeitswert (AW, 1 AW = 5 Minuten)",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Arbeitszeit",
+"text": "Arbeitswert Zuschlag Eilauftrag",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Inspektion klein",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Inspektion groß",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Inspektion nach Herstellervorgabe",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Ölwechsel-Service",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Sicht- und Funktionsprüfung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Jahrescheck / Urlaubscheck",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Wintercheck",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Sommercheck",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Inspektion Anhänger",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Inspektion Wohnmobil",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Wartung Zahnriemen / Steuerkette (Pauschale)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Bremsflüssigkeit wechseln",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Kühlflüssigkeit wechseln",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Getriebeölwechsel",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Differenzialölwechsel",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Servolenkung Öl wechseln",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Dieselpartikelfilter reinigen / regenerieren",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Tankreinigung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Motorwäsche",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Fahrzeug-Innenreinigung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Inspektion und Wartung",
+"text": "Fahrzeug-Aufbereitung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Prüfungen und Abnahmen",
+"text": "Hauptuntersuchung (HU) inkl. Gebühren",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Prüfungen und Abnahmen",
+"text": "Abgasuntersuchung (AU)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Prüfungen und Abnahmen",
+"text": "Hauptuntersuchung mit Abgasuntersuchung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Prüfungen und Abnahmen",
+"text": "Nachprüfung HU",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Prüfungen und Abnahmen",
+"text": "Vorführung beim Prüfdienst",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Prüfungen und Abnahmen",
+"text": "Gasprüfung (GSP)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Prüfungen und Abnahmen",
+"text": "Sicherheitsprüfung (SP)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Prüfungen und Abnahmen",
+"text": "Änderungsabnahme § 19 StVZO",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Prüfungen und Abnahmen",
+"text": "Einzelabnahme",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Prüfungen und Abnahmen",
+"text": "Oldtimer-Gutachten",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Prüfungen und Abnahmen",
+"text": "Kaufberatung / Gebrauchtwagen-Check",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Prüfungen und Abnahmen",
+"text": "Unfallgutachten Kostenvoranschlag",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Prüfungen und Abnahmen",
+"text": "Fahrzeugbewertung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Prüfungen und Abnahmen",
+"text": "Kostenvoranschlag",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Motoröl 0W-20",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Motoröl 0W-30",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Motoröl 5W-30",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Motoröl 5W-40",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Motoröl 10W-40",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Motoröl Longlife",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Motoröl nach Herstellerfreigabe",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Getriebeöl",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Automatikgetriebeöl (ATF)",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Differenzialöl",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Hydrauliköl / Servoöl",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Bremsflüssigkeit DOT 4",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Kühlerfrostschutz / Kühlmittel",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Scheibenwaschanlage Frostschutz",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "AdBlue",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Destilliertes Wasser",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Kraftstoff-Zusatz / Reiniger",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Kältemittel R134a",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Kältemittel R1234yf",
+"einheit": "LTR",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Motoröl (Kleinmenge / Nachfüllen)",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Kleinmaterial / Betriebsstoffe",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Motoröl und Betriebsstoffe",
+"text": "Entsorgung Altöl",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Filter",
+"text": "Ölfilter",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Filter",
+"text": "Luftfilter",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Filter",
+"text": "Innenraumfilter / Pollenfilter",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Filter",
+"text": "Aktivkohle-Innenraumfilter",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Filter",
+"text": "Kraftstofffilter",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Filter",
+"text": "Dieselfilter",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Filter",
+"text": "Getriebeölfilter",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Filter",
+"text": "Hydraulikfilter",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Filter",
+"text": "Partikelfilter (DPF)",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Filter",
+"text": "Kraftstoffvorfilter",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Filter",
+"text": "Wasserabscheider",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Zündkerze",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Zündkerzensatz",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Zündspule",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Zündkabel",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Glühkerze",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Glühkerzensatz",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Steuergerät Glühzeit",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Zahnriemen",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Zahnriemensatz inkl. Wasserpumpe",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Steuerkette",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Steuerkettensatz",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Keilrippenriemen",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Spannrolle",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Umlenkrolle",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Wasserpumpe",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Thermostat",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Ventildeckeldichtung",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Zylinderkopfdichtung",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Ölwanne / Ölwannendichtung",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Ölpumpe",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Turbolader",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Ladedruckschlauch",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "AGR-Ventil",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Lambdasonde",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Katalysator",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Partikelfilter",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Auspuff-Endschalldämpfer",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Auspuff-Mittelschalldämpfer",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Auspuffhalter / Dichtung",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Abgaskrümmer",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Motorlager",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Getriebelager",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Nockenwellensensor",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Kurbelwellensensor",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Luftmassenmesser",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Drosselklappe",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Einspritzdüse",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Kraftstoffpumpe",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Kühler",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Kühlerschlauch",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Ausgleichsbehälter / Deckel",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zündung und Motor",
+"text": "Lüftermotor / Lüfter",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremsbeläge vorne (Satz)",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremsbeläge hinten (Satz)",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremsscheiben vorne (Paar)",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremsscheiben hinten (Paar)",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremssattel",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremssattel-Reparatursatz",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremsschlauch",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremsleitung",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremstrommel",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremsbacken (Satz)",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Radbremszylinder",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Hauptbremszylinder",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremskraftverstärker",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Handbremsseil",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Verschleißanzeiger / Warnkontakt",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "ABS-Sensor",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremsen-Reiniger / Montagepaste",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremsen prüfen und Funktionstest",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremsbeläge vorne wechseln",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremsbeläge hinten wechseln",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremsscheiben und -beläge vorne wechseln",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremsscheiben und -beläge hinten wechseln",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Bremsen",
+"text": "Bremsen entlüften",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Stoßdämpfer vorne",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Stoßdämpfer hinten",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Federbein vorne",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Fahrwerksfeder",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Domlager",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Querlenker",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Spurstange",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Spurstangenkopf",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Traggelenk",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Koppelstange",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Stabilisatorgummi",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Achsmanschette",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Antriebswelle",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Radlager",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Radlagersatz",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Radnabe",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Servolenkungspumpe",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Lenkgetriebe",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Gummimetalllager",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Achsvermessung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Achsvermessung inkl. Einstellung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Spur einstellen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Fahrwerk prüfen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Fahrwerk und Lenkung",
+"text": "Stoßdämpfer wechseln (Paar)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifen Sommer",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifen Winter",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifen Ganzjahr",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifen (Stück, Typ siehe Beschreibung)",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Stahlfelge",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Alufelge",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Radmutter",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Radbolzen",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifenventil",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Ventilkappen (Satz)",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "RDKS-Sensor",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "RDKS-Sensor Service-Satz",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifendichtmittel / Pannenset",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifenreparaturset",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Räderwechsel (4 Räder)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifenwechsel inkl. Montage und Wuchten (4 Reifen)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifenmontage (je Reifen)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifen wuchten (je Rad)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifenreparatur / Plombe",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifen einlagern (saisonal)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifen einlagern (pro Satz)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifenentsorgung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifendruck prüfen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Reifendruck-Kontrollsystem anlernen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Rad-Wuchtgewichte",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Reifen und Räder",
+"text": "Räder reinigen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Batterie (Starterbatterie)",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Batterie AGM",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Batterie EFB",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Batterieklemme",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Lichtmaschine",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Anlasser",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Glühbirne H1",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Glühbirne H4",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Glühbirne H7",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Glühbirne H11",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Xenon-Brenner",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "LED-Leuchtmittel",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Standlicht / Blinker Leuchtmittel",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Rückleuchte",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Scheinwerfer",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Nebelscheinwerfer",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Sicherung / Relais",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Kabel / Kabelsatz",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Zündschloss",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Kombischalter / Blinkerschalter",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Fensterheber Motor",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Zentralverriegelung Stellmotor",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Autoschlüssel inkl. Programmierung",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Funkschlüssel Batterie",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Steuergerät",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Sensor allgemein",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Batterie wechseln inkl. Anmelden",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Batterietest",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Lichteinstellung / Scheinwerfer einstellen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Lichttest / Lichttest-Plakette",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Fehlerspeicher auslesen (Diagnose)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Fehlerspeicher löschen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Software-Update / Codierung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Steuergerät programmieren",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Elektrik und Beleuchtung",
+"text": "Elektrikfehler suchen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Scheiben und Wischer",
+"text": "Wischerblätter vorne (Paar)",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Scheiben und Wischer",
+"text": "Wischerblatt hinten",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Scheiben und Wischer",
+"text": "Scheibenwaschdüse",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Scheiben und Wischer",
+"text": "Scheibenwaschpumpe",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Scheiben und Wischer",
+"text": "Windschutzscheibe",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Scheiben und Wischer",
+"text": "Seitenscheibe",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Scheiben und Wischer",
+"text": "Heckscheibe",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Scheiben und Wischer",
+"text": "Außenspiegelglas",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Scheiben und Wischer",
+"text": "Außenspiegel komplett",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Scheiben und Wischer",
+"text": "Scheibenreiniger",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Scheiben und Wischer",
+"text": "Steinschlag reparieren",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Scheiben und Wischer",
+"text": "Windschutzscheibe wechseln",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Scheiben und Wischer",
+"text": "Kamera / Sensor nach Scheibentausch kalibrieren",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Klimaservice",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Klimaservice inkl. Desinfektion",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Klimaanlage Dichtigkeitsprüfung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Klimaanlage befüllen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Klimakompressor wechseln",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Klimakondensator wechseln",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Klimaanlage Innenraumreinigung / Geruchsbeseitigung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Heizung Funktionsprüfung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Klimakompressor",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Klimakondensator",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Verdampfer",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Expansionsventil",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Trockner / Filtertrockner",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Heizungskühler / Wärmetauscher",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Gebläsemotor",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Klimabedienteil",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Klimaanlage und Heizung",
+"text": "Standheizung Wartung / Teil",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Karosserie-Instandsetzung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Dellen ausbeulen (ohne Lackieren)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Teillackierung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Komplettlackierung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Lackpolitur",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Kratzer ausbessern",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Lackschutz / Versiegelung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Stoßfänger lackieren",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Stoßfänger ersetzen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Kotflügel ersetzen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Tür ersetzen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Motorhaube ersetzen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Unfallinstandsetzung Pauschale",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Rahmenrichten",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Rostschutz / Hohlraumversiegelung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Unterbodenschutz",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Steinschlagschutzfolie",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Lackiererarbeiten (nach Aufwand)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Lackmaterial",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Lack Kleinmenge / Lackstift",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Spachtelmasse / Kleinteile",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Stoßfänger",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Kotflügel",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Motorhaube",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Tür",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Außenspiegel",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Zierleiste / Stoßleiste",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Kühlergrill",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Karosserie und Lack",
+"text": "Scheibenwischerarm",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Anhängerkupplung",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Anhängerkupplung Elektrosatz",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Dachträger / Grundträger",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Fahrradträger",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Fußmatten (Satz)",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Schneeketten",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Kindersitz",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Warndreieck",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Verbandskasten",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Warnweste",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Autoradio / Navigation",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Dashcam",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Einparkhilfe",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Standheizung",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Sitzbezüge",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Kfz-Pflegemittel",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Duftbaum / Kleinteile",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Anhängerkupplung nachrüsten",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Radio / Navigation einbauen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Einparkhilfe einbauen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Zubehör einbauen (Pauschale)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Tuning / Anbauteile Montage",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Sitzheizung nachrüsten",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Standheizung einbauen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Telefonfreisprechanlage einbauen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Zubehör und Anbauteile",
+"text": "Kindersitz Isofix einbauen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Kupplung und Getriebe",
+"text": "Kupplungssatz",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Kupplung und Getriebe",
+"text": "Kupplungsscheibe",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Kupplung und Getriebe",
+"text": "Kupplungsdruckplatte",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Kupplung und Getriebe",
+"text": "Ausrücklager",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Kupplung und Getriebe",
+"text": "Zweimassenschwungrad",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Kupplung und Getriebe",
+"text": "Kupplungsnehmerzylinder",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Kupplung und Getriebe",
+"text": "Kupplungsgeberzylinder",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Kupplung und Getriebe",
+"text": "Getriebeöl Dichtung",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Kupplung und Getriebe",
+"text": "Schaltseil / Schaltgestänge",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Kupplung und Getriebe",
+"text": "Gelenkwelle",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Kupplung und Getriebe",
+"text": "Differenzial",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Kupplung und Getriebe",
+"text": "Kupplung wechseln",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Kupplung und Getriebe",
+"text": "Getriebe aus- und einbauen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Kupplung und Getriebe",
+"text": "Getriebespülung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Kupplung und Getriebe",
+"text": "Getriebeservice (Automatik)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Abschleppen / Abholung (Pauschale)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Überführungsfahrt",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Hol- und Bringservice",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Pannenhilfe vor Ort",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Standgebühr",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Anmeldung / Zulassungsservice",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Ummeldung / Abmeldung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Kennzeichen / Kennzeichenhalter",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Verbringungskosten",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Kleinteilepauschale",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Umweltpauschale / Entsorgung",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Fahrzeugwäsche außen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Ersatzwagen / Leihwagen (pro Tag)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Winterreifen-Einlagerung (Saison)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Gewährleistung / Kulanz Gutschrift",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Rabatt",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Anfahrtspauschale",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Kilometergeld / Fahrtkosten",
+"einheit": "KMT",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Kilometer Überführung",
+"einheit": "KMT",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Altteilpfand / Pfand",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Entsorgungskosten Altteile",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Versandkosten",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Verpackungspauschale",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Verbrauchsmaterial",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "Sonstiges",
+"text": "Sonstiges Ersatzteil",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "E-Mobilität und Hybrid",
+"text": "Hochvoltsystem prüfen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "E-Mobilität und Hybrid",
+"text": "Hochvolt-Batterie Diagnose",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "E-Mobilität und Hybrid",
+"text": "Ladeanschluss prüfen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "E-Mobilität und Hybrid",
+"text": "Bremsflüssigkeit E-Auto wechseln",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "E-Mobilität und Hybrid",
+"text": "Batterie-Gesundheitstest (SoH)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "E-Mobilität und Hybrid",
+"text": "Software-Update Fahrzeug",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "E-Mobilität und Hybrid",
+"text": "Wallbox Installation (Pauschale)",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "E-Mobilität und Hybrid",
+"text": "Fahrzeug nach Hochvolt-Arbeiten prüfen",
+"einheit": "LS",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "E-Mobilität und Hybrid",
+"text": "Ladekabel Typ 2",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "E-Mobilität und Hybrid",
+"text": "Wallbox",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "E-Mobilität und Hybrid",
+"text": "Lade-Adapter",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+},
+{
+"kat": "E-Mobilität und Hybrid",
+"text": "Kühlmittel Batterie",
+"einheit": "C62",
+"preis": 0,
+"ust": 19
+}
+]
+}
