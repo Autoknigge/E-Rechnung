@@ -760,9 +760,23 @@ class MainActivity : AppCompatActivity() {
         var vat = p.vat
         val unitB = button("Einheit: ${unitName(unit)}") {}
         val hours = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((label, v) in listOf("¼ Std" to "0,25", "½ Std" to "0,5", "¾ Std" to "0,75", "1 Std" to "1")) {
-            hours.addView(button(label) { q.setText(v); q.setSelection(v.length) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(4) })
+        var touched = p.desc.isNotBlank()
+        var byButton = false
+        q.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) { if (!byButton) touched = true }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+        fun addHours(v: Double) {
+            val cur = if (touched) (q.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0) else 0.0
+            val t = dec(cur + v)
+            byButton = true; q.setText(t); q.setSelection(t.length); byButton = false
+            touched = true
         }
+        for ((label, v) in listOf("+¼" to 0.25, "+½" to 0.5, "+¾" to 0.75, "+1 Std" to 1.0)) {
+            hours.addView(button(label) { addHours(v) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(4) })
+        }
+        hours.addView(button("0") { byButton = true; q.setText("0"); byButton = false; touched = true }, LinearLayout.LayoutParams(0, WRAP, 0.6f))
         box.addView(hours, box.indexOfChild(q) + 1, lp(6))
         fun refreshHours() { hours.visibility = if (unit == "HUR") View.VISIBLE else View.GONE }
         unitB.addTextChangedListener(object : android.text.TextWatcher {
