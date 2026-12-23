@@ -855,12 +855,20 @@ class MainActivity : AppCompatActivity() {
                 if (i >= 0) { data.invoices[i] = inv.copy(paid = !inv.paid); persist(); viewInvoice(data.invoices[i]) }
             }, lp(8))
             col.addView(button("Löschen") {
-                AlertDialog.Builder(this).setMessage(if (inv.exported) "Diese Rechnung wirklich löschen? Es gibt schon eine erzeugte Datei, die vielleicht beim Kunden ist. Die Rechnungsnummer ${inv.number} bleibt dann leer und wird nicht neu vergeben. Die Datei im Archiv bleibt erhalten. Besser ist eine Gutschrift (Storno)." else "Diese Rechnung wirklich löschen? Schon erzeugte Dateien im Archiv bleiben erhalten.")
-                    .setPositiveButton("Löschen") { _, _ ->
-                        data.invoices.removeAll { it.id == inv.id }
-                        if (!inv.exported && inv.number.isNotBlank() && inv.number !in data.freeNumbers) data.freeNumbers.add(inv.number)
-                        persist(); backStack.clear(); home()
+                fun remove(withFiles: Boolean) {
+                    data.invoices.removeAll { it.id == inv.id }
+                    if ((!inv.exported || withFiles) && inv.number.isNotBlank() && inv.number !in data.freeNumbers) data.freeNumbers.add(inv.number)
+                    if (withFiles) Store.archiveDir(this).listFiles()?.filter { it.name.startsWith(safe(inv.number) + "_") || it.name == safe(inv.number) + ".pdf" }?.forEach { f ->
+                        f.delete(); Backup.delete(this, f.name)
                     }
+                    persist(); backStack.clear(); home()
+                }
+                val hasFiles = Store.archiveDir(this).listFiles()?.any { it.name.startsWith(safe(inv.number) + "_") || it.name == safe(inv.number) + ".pdf" } == true
+                if (!hasFiles) AlertDialog.Builder(this).setMessage("Diese Rechnung wirklich löschen?")
+                    .setPositiveButton("Löschen") { _, _ -> remove(false) }.setNegativeButton("Abbrechen", null).show()
+                else AlertDialog.Builder(this).setTitle("Rechnung löschen").setMessage("Zu dieser Rechnung gibt es Dateien im Archiv, die vielleicht beim Kunden sind. Löschst du die Dateien mit, wird die Nummer ${inv.number} wieder frei und neu vergeben. Das ist nur in Ordnung, wenn die Rechnung nie beim Kunden war. Sonst ist eine Gutschrift (Storno) richtig.")
+                    .setPositiveButton("Rechnung und Dateien löschen") { _, _ -> remove(true) }
+                    .setNeutralButton("Nur Rechnung löschen") { _, _ -> remove(false) }
                     .setNegativeButton("Abbrechen", null).show()
             }, lp(8))
         }
@@ -929,6 +937,11 @@ class MainActivity : AppCompatActivity() {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }, "Senden"))
                 }, lp(8))
+                cc.addView(button("Löschen") {
+                    AlertDialog.Builder(this).setMessage("Datei ${f.name} wirklich aus dem Archiv und dem Sicherungsordner löschen? Aufbewahrungsfrist für Rechnungen: 8 Jahre.")
+                        .setPositiveButton("Löschen") { _, _ -> f.delete(); Backup.delete(this, f.name); archive() }
+                        .setNegativeButton("Abbrechen", null).show()
+                }, lp(6))
             }
             col.addView(tv("Aufbewahrung: Rechnungen müssen in Deutschland 8 Jahre aufbewahrt werden (Buchungsbelege). Gib deiner Steuerberatung den Sicherungsordner oder die XML-Dateien.", 12f, DIM), lp(16))
         }

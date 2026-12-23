@@ -201,4 +201,9 @@ object Backup {
     fun read(ctx: Context, tree: Uri, name: String): ByteArray? = try {
         find(ctx, tree, name)?.let { f -> ctx.contentResolver.openInputStream(f)?.use { it.readBytes() } }
     } catch (e: Exception) { null }
+
+    fun delete(ctx: Context, name: String): Boolean {
+        val tree = tree(ctx) ?: return false
+        return try { find(ctx, tree, name)?.let { DocumentsContract.deleteDocument(ctx.contentResolver, it) } ?: false } catch (e: Exception) { false }
+    }
 }
