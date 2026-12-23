@@ -205,10 +205,16 @@ class MainActivity : AppCompatActivity() {
         setOnClickListener { click() }
     }
 
+    private fun dec(v: Double): String = v.toString().removeSuffix(".0").replace('.', ',')
+
     private fun field(parent: LinearLayout, label: String, value: String, type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES): EditText {
         parent.addView(tv(label, 12f, DIM), lp(8))
         val e = EditText(this).apply {
             setText(value); inputType = type; setTextColor(INK); textSize = 16f
+            if (type and InputType.TYPE_NUMBER_FLAG_DECIMAL != 0) {
+                keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789,.")
+                setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            }
             setPadding(dp(10), dp(9), dp(10), dp(9))
             background = GradientDrawable().apply { setColor(FIELD); cornerRadius = dp(8).toFloat(); setStroke(dp(1), Color.parseColor("#34503C")) }
         }
@@ -394,7 +400,7 @@ class MainActivity : AppCompatActivity() {
                     for (it in its.take(300)) {
                         val c = card(box, 4)
                         c.addView(tv((if (it.nr.isNotBlank()) it.nr + "   " else "") + it.text, 14f, INK))
-                        c.addView(tv((if (it.price == 0.0) "Preis offen" else money(bd(it.price)) + " €") + " · ${unitName(it.unit)} · ${it.vat.toString().removeSuffix(".0")} %", 12f, DIM), lp(2))
+                        c.addView(tv((if (it.price == 0.0) "Preis offen" else money(bd(it.price)) + " €") + " · ${unitName(it.unit)} · ${dec(it.vat)} %", 12f, DIM), lp(2))
                         c.setOnClickListener { _ ->
                             editCatItem(it) { n ->
                                 val i = data.catalog.indexOf(it)
@@ -433,7 +439,7 @@ class MainActivity : AppCompatActivity() {
         }, lp(4))
         val nrF = field(box, "Artikelnummer (leer = nächste freie)", it0.nr)
         val d = field(box, "Beschreibung", it0.text)
-        val price = field(box, "Einzelpreis netto in €", if (it0.price == 0.0) "" else it0.price.toString().removeSuffix(".0"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val price = field(box, "Einzelpreis netto in €", if (it0.price == 0.0) "" else dec(it0.price), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         var unit = it0.unit
         var vat = it0.vat
         val unitB = button("Einheit: ${unitName(unit)}") {}
@@ -441,9 +447,9 @@ class MainActivity : AppCompatActivity() {
             AlertDialog.Builder(this).setItems(UNITS.map { u -> u.second }.toTypedArray()) { _, w -> unit = UNITS[w].first; unitB.text = "Einheit: ${unitName(unit)}" }.show()
         }
         box.addView(unitB, lp(10))
-        val vatB = button("USt-Satz: ${vat.toString().removeSuffix(".0")} %") {}
+        val vatB = button("USt-Satz: ${dec(vat)} %") {}
         vatB.setOnClickListener {
-            pickVat { v -> vat = v; vatB.text = "USt-Satz: ${v.toString().removeSuffix(".0")} %" }
+            pickVat { v -> vat = v; vatB.text = "USt-Satz: ${dec(v)} %" }
         }
         box.addView(vatB, lp(8))
         val b = AlertDialog.Builder(this).setTitle("Katalogeintrag").setView(ScrollView(this).also { it.addView(box) })
@@ -571,7 +577,7 @@ class MainActivity : AppCompatActivity() {
                 text = "Kleinunternehmer (§ 19 UStG): keine Umsatzsteuer ausweisen"; setTextColor(INK); isChecked = data.kleinunternehmer
             }
             col.addView(klein, lp(12))
-            val vatF = field(col, "Standard-Steuersatz für neue Positionen in % (z. B. 19)", data.defaultVat.toString().removeSuffix(".0"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            val vatF = field(col, "Standard-Steuersatz für neue Positionen in % (z. B. 19)", dec(data.defaultVat), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
             val auto = CheckBox(this).apply {
                 text = "Neue Positionen automatisch im Katalog merken"; setTextColor(INK); isChecked = data.autoCatalog
             }
@@ -668,8 +674,8 @@ class MainActivity : AppCompatActivity() {
                 inv.positions.forEachIndexed { i, p ->
                     val c = card(posBox, 6)
                     c.addView(tv(p.desc.ifBlank { "(ohne Beschreibung)" }, 15f, INK, true))
-                    c.addView(tv("${p.qty.toString().removeSuffix(".0")} ${unitName(p.unit)} × ${money(bd(p.price))} €" +
-                        (if (tmp.kleinunternehmer) "" else " · ${p.vat.toString().removeSuffix(".0")} % USt") + " = ${money(lineTotal(p))} €", 13f, DIM), lp(2))
+                    c.addView(tv("${dec(p.qty)} ${unitName(p.unit)} × ${money(bd(p.price))} €" +
+                        (if (tmp.kleinunternehmer) "" else " · ${dec(p.vat)} % USt") + " = ${money(lineTotal(p))} €", 13f, DIM), lp(2))
                     c.setOnClickListener { editPosition(p) { np ->
                         inv = collect()
                         inv = inv.copy(positions = inv.positions.toMutableList().also { l -> if (np == null) l.removeAt(i) else l[i] = np })
@@ -748,18 +754,30 @@ class MainActivity : AppCompatActivity() {
         val d = field(box, "Beschreibung", p.desc)
         val sug = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(sug)
-        val q = field(box, "Menge", p.qty.toString().removeSuffix(".0"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        val price = field(box, "Einzelpreis netto in €", if (p.price == 0.0) "" else p.price.toString().removeSuffix(".0"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val q = field(box, "Menge", dec(p.qty), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val price = field(box, "Einzelpreis netto in €", if (p.price == 0.0) "" else dec(p.price), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         var unit = p.unit
         var vat = p.vat
         val unitB = button("Einheit: ${unitName(unit)}") {}
+        val hours = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((label, v) in listOf("¼ Std" to "0,25", "½ Std" to "0,5", "¾ Std" to "0,75", "1 Std" to "1")) {
+            hours.addView(button(label) { q.setText(v); q.setSelection(v.length) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(4) })
+        }
+        box.addView(hours, box.indexOfChild(q) + 1, lp(6))
+        fun refreshHours() { hours.visibility = if (unit == "HUR") View.VISIBLE else View.GONE }
+        unitB.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) { refreshHours() }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+        refreshHours()
         unitB.setOnClickListener {
             AlertDialog.Builder(this).setItems(UNITS.map { it.second }.toTypedArray()) { _, w -> unit = UNITS[w].first; unitB.text = "Einheit: ${unitName(unit)}" }.show()
         }
         box.addView(unitB, lp(10))
-        val vatB = button("USt-Satz: ${vat.toString().removeSuffix(".0")} %") {}
+        val vatB = button("USt-Satz: ${dec(vat)} %") {}
         vatB.setOnClickListener {
-            pickVat { v -> vat = v; vatB.text = "USt-Satz: ${v.toString().removeSuffix(".0")} %" }
+            pickVat { v -> vat = v; vatB.text = "USt-Satz: ${dec(v)} %" }
         }
         box.addView(vatB, lp(8))
         var picking = false
@@ -776,8 +794,8 @@ class MainActivity : AppCompatActivity() {
                     d.setText(c.text); d.setSelection(c.text.length)
                     picking = false
                     unit = c.unit; vat = c.vat
-                    unitB.text = "Einheit: ${unitName(unit)}"; vatB.text = "USt-Satz: ${vat.toString().removeSuffix(".0")} %"
-                    if (c.price != 0.0) price.setText(c.price.toString().removeSuffix(".0"))
+                    unitB.text = "Einheit: ${unitName(unit)}"; vatB.text = "USt-Satz: ${dec(vat)} %"
+                    if (c.price != 0.0) price.setText(dec(c.price))
                     return
                 }
                 for (c in catSearch(t, 6)) {
@@ -788,8 +806,8 @@ class MainActivity : AppCompatActivity() {
                             d.setText(c.text); d.setSelection(c.text.length)
                             picking = false
                             unit = c.unit; vat = c.vat
-                            unitB.text = "Einheit: ${unitName(unit)}"; vatB.text = "USt-Satz: ${vat.toString().removeSuffix(".0")} %"
-                            if (c.price != 0.0) price.setText(c.price.toString().removeSuffix(".0"))
+                            unitB.text = "Einheit: ${unitName(unit)}"; vatB.text = "USt-Satz: ${dec(vat)} %"
+                            if (c.price != 0.0) price.setText(dec(c.price))
                             sug.removeAllViews()
                         }
                     })
