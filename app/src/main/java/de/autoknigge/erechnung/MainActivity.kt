@@ -81,9 +81,28 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) {
             val parsed = try { contentResolver.openInputStream(uri)?.use { Store.parseCatalog(String(it.readBytes(), Charsets.UTF_8)) } } catch (e: Exception) { null }
             if (parsed == null || parsed.second.isEmpty()) Toast.makeText(this, "Das ist keine gültige Katalogdatei.", Toast.LENGTH_LONG).show()
-            else mergeCatalog(parsed.second, parsed.first)
+            else useCatalog(parsed.second, parsed.first) { current() }
         }
         current()
+    }
+
+    /** Ein Unternehmen nutzt nur einen Katalog: ist schon ein anderer geladen, wird gefragt, ob er ersetzt werden soll. */
+    private fun useCatalog(items: List<CatItem>, name: String, after: () -> Unit) {
+        val old = data.catalogName
+        if (data.catalog.isEmpty() || old == name) {
+            data.catalogName = name
+            mergeCatalog(items, name); after(); return
+        }
+        val oldName = if (old.isBlank()) "ein anderer Katalog" else "„$old“"
+        AlertDialog.Builder(this).setTitle("Nur ein Katalog")
+            .setMessage("Geladen ist schon $oldName mit ${data.catalog.size} Einträgen. Ein Unternehmen sollte nur einen Katalog nutzen, damit alle Positionen auf der Rechnung im selben Nummernsystem stehen.\n\n" +
+                "Soll der bisherige Katalog durch „$name“ ersetzt werden? Deine Rechnungen bleiben unverändert. Preise und eigene Einträge im bisherigen Katalog gehen verloren.\n\n" +
+                "Tipp: Wähle den Katalog, der den größten Teil deiner Arbeit abdeckt. Fehlende Positionen legst du einfach selbst an.")
+            .setPositiveButton("Ersetzen") { _, _ ->
+                data.catalog.clear(); data.catalogName = name
+                mergeCatalog(items, name); after()
+            }
+            .setNegativeButton("Abbrechen", null).show()
     }
 
     /**
@@ -357,7 +376,7 @@ class MainActivity : AppCompatActivity() {
             val parsed = fetch(KATALOG_URL + file)?.let { Store.parseCatalog(it) }
             runOnUiThread {
                 if (parsed == null || parsed.second.isEmpty()) Toast.makeText(this, "Download fehlgeschlagen.", Toast.LENGTH_LONG).show()
-                else { mergeCatalog(parsed.second, parsed.first); catalog() }
+                else useCatalog(parsed.second, parsed.first) { catalog() }
             }
         }.start()
     }
@@ -454,7 +473,7 @@ class MainActivity : AppCompatActivity() {
                 if (data.catalog.isEmpty()) { Toast.makeText(this, "Der Katalog ist leer.", Toast.LENGTH_SHORT).show(); return@button }
                 try {
                     val f = File(File(cacheDir, "teilen").also { it.mkdirs() }, "Katalog.json")
-                    f.writeText(Store.catalogFile("Katalog", data.catalog))
+                    f.writeText(Store.catalogFile(data.catalogName.ifBlank { "Katalog" }, data.catalog))
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                         type = "application/json"; putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(this@MainActivity, "$packageName.files", f))
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -467,7 +486,7 @@ class MainActivity : AppCompatActivity() {
             }, lp(8))
             if (data.catalog.isNotEmpty()) col.addView(button("Ganzen Katalog löschen") {
                 AlertDialog.Builder(this).setMessage("Alle ${data.catalog.size} Katalogeinträge löschen? Deine Rechnungen bleiben unverändert.")
-                    .setPositiveButton("Löschen") { _, _ -> data.catalog.clear(); persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
+                    .setPositiveButton("Löschen") { _, _ -> data.catalog.clear(); data.catalogName = ""; persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
             }, lp(8))
             col.addView(tv("${data.catalog.size} Einträge", 15f, GOLD, true), lp(16, 4))
             val q = field(col, "Suchen: Artikelnummer (z. B. 610) oder Anfang (z. B. kup)", "")
