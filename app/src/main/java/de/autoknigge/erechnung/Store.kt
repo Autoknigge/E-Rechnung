@@ -26,22 +26,19 @@ class Data(
 data class CatItem(val cat: String, val text: String, val unit: String = "C62", val price: Double = 0.0, val vat: Double = 19.0, val nr: String = "")
 
 /**
- * Vergibt fehlende Artikelnummern: Gruppennummer (3 Ziffern) plus laufende Nummer, z. B. Gruppe 610 = 61001, 61002 …
- * So passt die Artikelnummer immer zur Gruppe, und die Eingabe der Gruppennummer zeigt alle Artikel der Gruppe.
+ * Vergibt fehlende Artikelnummern (immer dreistellig): die erste freie Nummer ab der Gruppennummer,
+ * z. B. Gruppe 540 = 540, 541, 542 …, Gruppe 000 (Arbeit, Personal, Anfahrt) = 001, 002 …
  */
 fun assignNumbers(list: MutableList<CatItem>) {
-    fun code(c: CatItem): String = c.cat.trim().takeWhile { it.isDigit() }.take(3).padStart(3, '0').let { if (c.cat.trim().firstOrNull()?.isDigit() == true) it else "910" }
+    fun code(c: CatItem): Int = c.cat.trim().takeWhile { it.isDigit() }.take(3).toIntOrNull() ?: 900
     val used = list.map { it.nr }.filter { it.isNotBlank() && it.all { ch -> ch.isDigit() } }.toHashSet()
     val need = list.indices.filter { list[it].nr.isBlank() || !list[it].nr.all { ch -> ch.isDigit() } }
         .sortedWith(compareBy({ list[it].cat }, { list[it].nr }, { it }))
     for (i in need) {
-        val m = code(list[i])
-        var n = 1
-        while (true) {
-            val s = m + if (n < 100) n.toString().padStart(2, '0') else n.toString()
-            if (s !in used) { used += s; list[i] = list[i].copy(nr = s); break }
-            n++
-        }
+        var n = maxOf(code(list[i]), 1)
+        while (n.toString().padStart(3, '0') in used) n++
+        val s = n.toString().padStart(3, '0')
+        used += s; list[i] = list[i].copy(nr = s)
     }
 }
 
