@@ -23,17 +23,24 @@ class Data(
 /** Eintrag im Positionskatalog (Vorlage für eine Rechnungsposition). */
 data class CatItem(val cat: String, val text: String, val unit: String = "C62", val price: Double = 0.0, val vat: Double = 19.0, val nr: String = "")
 
-/** Vergibt fehlende Artikelnummern: Gruppennummer-laufende Nummer, z. B. 610-004. Vorhandene Nummern bleiben. */
+/**
+ * Vergibt fehlende Artikelnummern: Hauptgruppen-Ziffer plus laufende Nummer, z. B. 600, 601, 602 … 699.
+ * Vorhandene reine Zifferngruppen bleiben, alte Nummern mit Bindestrich werden neu vergeben.
+ * Ist eine Hauptgruppe voll (100 Einträge), geht es vierstellig weiter (z. B. 1100).
+ */
 fun assignNumbers(list: MutableList<CatItem>) {
-    fun grp(c: CatItem) = c.cat.trim().takeWhile { it.isDigit() }.take(3).padStart(3, '0').ifEmpty { "999" }
-    val max = HashMap<String, Int>()
-    for (c in list) if (c.nr.isNotBlank()) {
-        val g = c.nr.substringBefore('-'); val n = c.nr.substringAfter('-', "").toIntOrNull() ?: continue
-        if (n > (max[g] ?: 0)) max[g] = n
-    }
-    for (i in list.indices) if (list[i].nr.isBlank()) {
-        val g = grp(list[i]); val n = (max[g] ?: 0) + 1; max[g] = n
-        list[i] = list[i].copy(nr = "$g-" + n.toString().padStart(3, '0'))
+    fun main(c: CatItem): Char = c.cat.trim().firstOrNull()?.takeIf { it.isDigit() } ?: '9'
+    val used = list.map { it.nr }.filter { it.isNotBlank() && it.all { ch -> ch.isDigit() } }.toHashSet()
+    val need = list.indices.filter { list[it].nr.isBlank() || !list[it].nr.all { ch -> ch.isDigit() } }
+        .sortedWith(compareBy({ list[it].cat }, { list[it].nr }, { it }))
+    for (i in need) {
+        val m = main(list[i])
+        var n = 0
+        while (true) {
+            val s = if (n < 100) "$m" + n.toString().padStart(2, '0') else "$m$n"
+            if (s !in used) { used += s; list[i] = list[i].copy(nr = s); break }
+            n++
+        }
     }
 }
 

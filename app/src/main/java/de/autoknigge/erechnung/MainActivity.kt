@@ -88,7 +88,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun mergeCatalog(items: List<CatItem>, name: String) {
         val have = data.catalog.map { it.cat + "|" + it.text }.toHashSet()
-        val add = items.filter { have.add(it.cat + "|" + it.text) }
+        val used = data.catalog.map { it.nr }.filter { it.isNotBlank() }.toHashSet()
+        val add = items.filter { have.add(it.cat + "|" + it.text) }.map {
+            if (it.nr.isNotBlank() && it.nr.all { ch -> ch.isDigit() } && used.add(it.nr)) it else it.copy(nr = "")
+        }
         data.catalog.addAll(add)
         assignNumbers(data.catalog)
         persist()
@@ -376,7 +379,7 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("Löschen") { _, _ -> data.catalog.clear(); persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
             }, lp(8))
             col.addView(tv("${data.catalog.size} Einträge", 15f, GOLD, true), lp(16, 4))
-            val q = field(col, "Suchen: Artikelnummer (z. B. 610-001) oder Anfang (z. B. kup)", "")
+            val q = field(col, "Suchen: Artikelnummer (z. B. 610) oder Anfang (z. B. kup)", "")
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(box, lp(6))
             fun fill() {
@@ -415,7 +418,7 @@ class MainActivity : AppCompatActivity() {
     /** Hauptgruppe aus der Gruppennummer: 1xx = Motor & Inspektion usw. */
     private fun mainGroup(cat: String): String {
         val d = cat.trim().firstOrNull()
-        val names = mapOf('0' to "000 Diagnostik & Arbeitszeit", '1' to "100 Motor & Inspektion", '2' to "200 Bremsanlage", '3' to "300 Fahrwerk & Räder",
+        val names = mapOf('0' to "000 Diagnostik, Arbeitszeit & Prüfungen", '1' to "100 Motor & Inspektion", '2' to "200 Bremsanlage", '3' to "300 Fahrwerk & Räder",
             '4' to "400 Elektrik & Klima", '5' to "500 Karosserie & Lack", '6' to "600 Kupplung & Getriebe", '7' to "700 Zubehör",
             '8' to "800 E-Mobilität & Hybrid", '9' to "900 Sonstiges")
         return if (d != null && d.isDigit()) names[d] ?: "Weitere" else "Weitere Gruppen"
@@ -428,7 +431,7 @@ class MainActivity : AppCompatActivity() {
         if (groups.isNotEmpty()) box.addView(button("Vorhandene Gruppe wählen") {
             AlertDialog.Builder(this).setItems(groups.toTypedArray()) { _, w -> cat.setText(groups[w]) }.show()
         }, lp(4))
-        val nrF = field(box, "Artikelnummer (leer = automatisch)", it0.nr)
+        val nrF = field(box, "Artikelnummer (leer = nächste freie)", it0.nr)
         val d = field(box, "Beschreibung", it0.text)
         val price = field(box, "Einzelpreis netto in €", if (it0.price == 0.0) "" else it0.price.toString().removeSuffix(".0"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         var unit = it0.unit
@@ -459,7 +462,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(6), dp(14), 0) }
-        val q = field(box, "Suchen: Artikelnummer (z. B. 610-001) oder Anfang (z. B. kup)", "")
+        val q = field(box, "Suchen: Artikelnummer (z. B. 610) oder Anfang (z. B. kup)", "")
         val lv = android.widget.ListView(this)
         box.addView(lv, LinearLayout.LayoutParams(MATCH, dp(360)))
         var shown: List<CatItem> = emptyList()
@@ -725,7 +728,7 @@ class MainActivity : AppCompatActivity() {
         if (f.isBlank()) return emptyList()
         val digits = f.replace("-", "").replace(" ", "")
         val res = if (digits.isNotEmpty() && digits.all { it.isDigit() }) {
-            data.catalog.filter { it.nr.replace("-", "").startsWith(digits) || it.cat.startsWith(digits) }
+            data.catalog.filter { it.nr.startsWith(digits) }.sortedBy { it.nr }
         } else {
             val parts = f.split(Regex("\\s+"))
             data.catalog.filter { c ->
@@ -762,8 +765,8 @@ class MainActivity : AppCompatActivity() {
                 sug.removeAllViews()
                 val t = s?.toString()?.trim() ?: ""
                 if (t.length < 3 && !(t.isNotEmpty() && t.all { it.isDigit() })) return
-                val exact = if (t.replace("-", "").length >= 5 && t.replace("-", "").all { it.isDigit() }) data.catalog.filter { it.nr.replace("-", "") == t.replace("-", "") } else emptyList()
-                if (exact.size == 1) {
+                val exact = if (t.length >= 3 && t.all { it.isDigit() }) data.catalog.filter { it.nr == t } else emptyList()
+                if (exact.size == 1 && data.catalog.count { it.nr.startsWith(t) } == 1) {
                     val c = exact[0]
                     picking = true
                     d.setText(c.text); d.setSelection(c.text.length)
