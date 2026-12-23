@@ -88,14 +88,26 @@ class MainActivity : AppCompatActivity() {
 
     private fun mergeCatalog(items: List<CatItem>, name: String) {
         val have = data.catalog.map { it.cat + "|" + it.text }.toHashSet()
+        val byText = HashMap<String, Int>()
+        data.catalog.forEachIndexed { i, c -> byText.putIfAbsent(c.text, i) }
+        // Schon vorhandene Einträge mit geänderter Gruppe: Gruppe und Nummer aktualisieren, Preis, Einheit und Steuersatz bleiben
+        val moved = HashMap<Int, CatItem>()
+        val fresh = ArrayList<CatItem>()
+        for (it in items) {
+            if (!have.add(it.cat + "|" + it.text)) continue
+            val i = byText[it.text]
+            if (i != null && !moved.containsKey(i) && data.catalog[i].cat != it.cat) moved[i] = it else fresh.add(it)
+        }
+        for ((i, n) in moved) data.catalog[i] = data.catalog[i].copy(cat = n.cat, nr = "")
         val used = data.catalog.map { it.nr }.filter { it.isNotBlank() }.toHashSet()
-        val add = items.filter { have.add(it.cat + "|" + it.text) }.map {
+        for ((i, n) in moved) if (n.nr.isNotBlank() && n.nr.all { ch -> ch.isDigit() } && used.add(n.nr)) data.catalog[i] = data.catalog[i].copy(nr = n.nr)
+        val add = fresh.map {
             if (it.nr.isNotBlank() && it.nr.all { ch -> ch.isDigit() } && used.add(it.nr)) it else it.copy(nr = "")
         }
         data.catalog.addAll(add)
         assignNumbers(data.catalog)
         persist()
-        Toast.makeText(this, "$name: ${add.size} neue Einträge, ${items.size - add.size} schon vorhanden", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "$name: ${add.size} neue Einträge, ${moved.size} aktualisiert, ${items.size - add.size - moved.size} schon vorhanden", Toast.LENGTH_LONG).show()
     }
 
     private val xmlPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -456,7 +468,7 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("Löschen") { _, _ -> data.catalog.clear(); persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
             }, lp(8))
             col.addView(tv("${data.catalog.size} Einträge", 15f, GOLD, true), lp(16, 4))
-            val q = field(col, "Suchen: Artikelnummer (z. B. 610) oder Anfang (z. B. kup)", "")
+            val q = field(col, "Suchen: Gruppen- oder Artikelnummer (z. B. 610) oder Anfang (z. B. kup)", "")
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(box, lp(6))
             fun fill() {
@@ -548,7 +560,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(6), dp(14), 0) }
-        val q = field(box, "Suchen: Artikelnummer (z. B. 610) oder Anfang (z. B. kup)", "")
+        val q = field(box, "Suchen: Gruppen- oder Artikelnummer (z. B. 610) oder Anfang (z. B. kup)", "")
         val lv = android.widget.ListView(this)
         box.addView(lv, LinearLayout.LayoutParams(MATCH, dp(360)))
         var shown: List<CatItem> = emptyList()
