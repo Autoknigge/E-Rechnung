@@ -769,7 +769,7 @@ class MainActivity : AppCompatActivity() {
         })
         fun addHours(v: Double) {
             val cur = if (touched) (q.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0) else 0.0
-            val t = dec(cur + v)
+            val t = dec(maxOf(0.0, cur + v))
             byButton = true; q.setText(t); q.setSelection(t.length); byButton = false
             touched = true
         }
@@ -777,8 +777,16 @@ class MainActivity : AppCompatActivity() {
             hours.addView(button(label) { addHours(v) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(4) })
         }
         hours.addView(button("0") { byButton = true; q.setText("0"); byButton = false; touched = true }, LinearLayout.LayoutParams(0, WRAP, 0.6f))
-        box.addView(hours, box.indexOfChild(q) + 1, lp(6))
-        fun refreshHours() { hours.visibility = if (unit == "HUR") View.VISIBLE else View.GONE }
+        val minus = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((label, v) in listOf("−¼" to 0.25, "−½" to 0.5, "−¾" to 0.75, "−1 Std" to 1.0)) {
+            minus.addView(button(label) { addHours(-v) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(4) })
+        }
+        minus.addView(View(this), LinearLayout.LayoutParams(0, 1, 0.6f))
+        val hoursBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        hoursBox.addView(hours)
+        hoursBox.addView(minus, lp(4))
+        box.addView(hoursBox, box.indexOfChild(q) + 1, lp(6))
+        fun refreshHours() { hoursBox.visibility = if (unit == "HUR") View.VISIBLE else View.GONE }
         unitB.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) { refreshHours() }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
