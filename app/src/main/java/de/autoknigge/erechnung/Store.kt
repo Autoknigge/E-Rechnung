@@ -69,7 +69,7 @@ object Store {
             }
         })
         put("note", i.note); put("kleinunternehmer", i.kleinunternehmer); put("buyerRef", i.buyerRef); put("orderRef", i.orderRef)
-        put("paid", i.paid); put("credit", i.credit); put("refNumber", i.refNumber)
+        put("paid", i.paid); put("credit", i.credit); put("refNumber", i.refNumber); put("exported", i.exported)
     }
 
     private fun invFrom(o: JSONObject): Invoice {
@@ -83,7 +83,7 @@ object Store {
             dueDate = o.optString("dueDate"), seller = partyFrom(o.optJSONObject("seller") ?: JSONObject()),
             buyer = partyFrom(o.optJSONObject("buyer") ?: JSONObject()), positions = pos, note = o.optString("note"),
             kleinunternehmer = o.optBoolean("kleinunternehmer"), buyerRef = o.optString("buyerRef"), orderRef = o.optString("orderRef"),
-            paid = o.optBoolean("paid"), credit = o.optBoolean("credit"), refNumber = o.optString("refNumber")
+            paid = o.optBoolean("paid"), credit = o.optBoolean("credit"), refNumber = o.optString("refNumber"), exported = o.optBoolean("exported")
         )
     }
 

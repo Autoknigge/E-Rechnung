@@ -51,7 +51,9 @@ data class Invoice(
     /** Gutschrift (Typ 381) statt Rechnung (380) */
     val credit: Boolean = false,
     /** Bei Gutschrift: Nummer der ursprünglichen Rechnung */
-    val refNumber: String = ""
+    val refNumber: String = "",
+    /** wurde schon als Datei erzeugt/verschickt */
+    val exported: Boolean = false
 )
 
 val UNITS: List<Pair<String, String>> = listOf(

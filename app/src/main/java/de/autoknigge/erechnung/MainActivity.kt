@@ -267,7 +267,7 @@ class MainActivity : AppCompatActivity() {
             if (data.invoices.isEmpty()) col.addView(tv("Noch keine Rechnung.", 14f, DIM), lp(4))
             for (inv in data.invoices.sortedByDescending { it.date + it.number }) {
                 val c = card(col, 8)
-                val state = if (inv.paid) "bezahlt" else "offen"
+                val state = (if (inv.paid) "bezahlt" else "offen") + (if (inv.exported) " · erzeugt" else " · Entwurf")
                 c.addView(tv((if (inv.credit) "Gutschrift " else "Rechnung ") + inv.number, 16f, INK, true))
                 c.addView(tv("${inv.buyer.name} · ${isoToDe(inv.date)}", 13f, DIM), lp(2))
                 c.addView(tv("${gross(inv)} · $state", 14f, if (inv.paid) GOOD else GOLD), lp(2))
@@ -836,7 +836,12 @@ class MainActivity : AppCompatActivity() {
                 col.addView(button("ZUGFeRD (PDF mit XML) senden", true) { export(inv, Profile.ZUGFERD) }, lp(10))
                 col.addView(button("Nur lesbares PDF senden") { export(inv, null) }, lp(8))
             }
-            col.addView(button("Bearbeiten") { backStack.clear(); editInvoice(inv, false) }, lp(14))
+            if (inv.exported) col.addView(tv("Diese Datei wurde schon erzeugt oder verschickt.", 13f, DIM), lp(14))
+            col.addView(button("Bearbeiten") {
+                if (!inv.exported) { backStack.clear(); editInvoice(inv, false) }
+                else AlertDialog.Builder(this).setTitle("Schon erzeugte Rechnung").setMessage("Von dieser Rechnung gibt es schon eine Datei. Wenn du sie änderst, weicht sie von der Datei im Archiv und beim Kunden ab. Richtig wäre eine Gutschrift (Storno) und eine neue Rechnung. Trotzdem ändern?")
+                    .setPositiveButton("Trotzdem ändern") { _, _ -> backStack.clear(); editInvoice(inv, false) }.setNegativeButton("Abbrechen", null).show()
+            }, lp(if (inv.exported) 6 else 14))
             if (!inv.credit) col.addView(button("Gutschrift dazu erstellen") {
                 val g = newInvoice(true).copy(buyer = inv.buyer, refNumber = inv.number, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef)
                 backStack.clear(); editInvoice(g, true)
@@ -846,7 +851,7 @@ class MainActivity : AppCompatActivity() {
                 if (i >= 0) { data.invoices[i] = inv.copy(paid = !inv.paid); persist(); viewInvoice(data.invoices[i]) }
             }, lp(8))
             col.addView(button("Löschen") {
-                AlertDialog.Builder(this).setMessage("Diese Rechnung wirklich löschen? Schon erzeugte Dateien im Archiv bleiben erhalten.")
+                AlertDialog.Builder(this).setMessage(if (inv.exported) "Diese Rechnung wirklich löschen? Es gibt schon eine erzeugte Datei, die vielleicht beim Kunden ist. Die Rechnungsnummer ${inv.number} fehlt dann in deiner Liste. Die Datei im Archiv bleibt erhalten. Besser ist eine Gutschrift (Storno)." else "Diese Rechnung wirklich löschen? Schon erzeugte Dateien im Archiv bleiben erhalten.")
                     .setPositiveButton("Löschen") { _, _ -> data.invoices.removeAll { it.id == inv.id }; persist(); backStack.clear(); home() }
                     .setNegativeButton("Abbrechen", null).show()
             }, lp(8))
@@ -876,6 +881,7 @@ class MainActivity : AppCompatActivity() {
                 null -> { name = "${safe(inv.number)}.pdf"; mime = "application/pdf"; bytes = pdf }
             }
             File(Store.archiveDir(this), name).writeBytes(bytes)
+            data.invoices.indexOfFirst { it.id == inv.id }.let { i -> if (i >= 0 && !data.invoices[i].exported) { data.invoices[i] = data.invoices[i].copy(exported = true); persist() } }
             Backup.write(this, name, mime, bytes)
             val share = File(cacheDir, "teilen").also { it.mkdirs() }
             val f = File(share, name); f.writeBytes(bytes)
