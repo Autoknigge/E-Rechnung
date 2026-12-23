@@ -1,0 +1,96 @@
+STORE-TEXTE FÜR DIE PLAY CONSOLE – E-Rechnung
+Paketname: de.autoknigge.erechnung
+Stand: 23. Dezember 2026
+================================================================
+
+APP-NAME (max. 30 Zeichen)
+E-Rechnung schreiben
+
+KURZBESCHREIBUNG (max. 80 Zeichen)
+E-Rechnungen schreiben: XRechnung und ZUGFeRD, mit Katalog und GiroCode.
+
+AUSFÜHRLICHE BESCHREIBUNG (max. 4000 Zeichen)
+Ab 2027 müssen viele Unternehmen in Deutschland Rechnungen an andere Unternehmen als E-Rechnung ausstellen. Mit dieser App schreibst du solche Rechnungen direkt auf dem Handy, ohne Konto und ohne Abo.
+
+SO FUNKTIONIERT ES
+• Firma, Logo und Bankverbindung einmal eintragen
+• Kunden anlegen und Rechnung oder Gutschrift schreiben
+• Die App prüft vorab, ob alle Pflichtangaben vorhanden sind
+• Als XRechnung (XML) oder ZUGFeRD (PDF mit eingebetteter XML-Datei) senden, zum Beispiel per E-Mail
+
+DAS KANN DIE APP
+• XRechnung und ZUGFeRD nach der europäischen Norm EN 16931
+• Rechnungen und Gutschriften (Storno)
+• Steuersätze 19 %, 7 % und 0 % sowie frei wählbare Sätze
+• Kleinunternehmer-Regelung (§ 19 UStG) mit passendem Hinweis
+• Firmenlogo auf der Rechnung
+• GiroCode (QR-Code) am Seitenende: Der Kunde scannt ihn mit seiner Banking-App, und die Überweisung ist ausgefüllt
+• Positionskatalog mit Artikelnummern: Nummer oder die ersten Buchstaben eintippen, und die Position erscheint mit Einheit, Preis und Steuersatz
+• Kataloge für verschiedene Gewerbe zum Herunterladen, zum Beispiel für die Autowerkstatt. Du kannst alles ändern, eigene Preise eintragen und den Katalog als Datei sichern oder weitergeben
+• Neue Positionen werden automatisch im Katalog gemerkt
+• Eingehende E-Rechnungen (XML oder ZUGFeRD-PDF) lesbar anzeigen
+• Archiv: Jede erzeugte Datei bleibt unverändert gespeichert
+• Sicherungsordner deiner Wahl: Rechnungen, Kunden, Katalog und Logo bleiben auch nach einer Neuinstallation erhalten
+
+DATENSCHUTZ
+Alle Daten bleiben auf deinem Handy und in dem Ordner, den du selbst wählst. Es gibt kein Konto und keinen Server. Die App finanziert sich durch Werbung (Google AdMob). Dafür fragt sie in der EU vorher um deine Einwilligung.
+
+HINWEIS
+Die App ist ein Hilfsmittel und ersetzt keine Steuer- oder Rechtsberatung. Bitte prüfe die Angaben vor dem Versenden.
+
+Eine Idee von autoknigge.de
+
+VERSIONSHINWEISE (max. 500 Zeichen, Deutsch)
+Neu in dieser Version:
+• Erste Version der App
+• Rechnungen und Gutschriften als XRechnung und ZUGFeRD (PDF/A-3b)
+• Firmenlogo und GiroCode auf der Rechnung
+• Positionskatalog mit Artikelnummern und Download für Gewerbe, z. B. Autowerkstatt
+• Eingehende E-Rechnungen lesen
+• Archiv und Sicherungsordner
+
+================================================================
+KATEGORIE UND KONTAKT
+Typ: App
+Kategorie: Wirtschaft (Business) – alternativ Finanzen
+Tags: Rechnung, Buchhaltung, Unternehmen
+Kontakt-E-Mail: krekler@gmail.com
+Webseite: https://autoknigge.de
+Datenschutzerklärung (URL): https://autoknigge.de/e-rechnung/datenschutz.html
+Preis: kostenlos, enthält Werbung
+Zielgruppe: ab 18 Jahren (nicht für Kinder)
+Inhaltsbewertung: Fragebogen ohne Gewalt, ohne nutzergenerierte Inhalte teilen, ohne Standort -> Bewertung "ab 3" / "für alle"
+
+================================================================
+WERBUNG UND APP-ZUGRIFF
+Enthält Werbung: Ja (Google AdMob: Banner und Anzeige beim Start)
+Anmeldung/Zugriff: Alle Funktionen ohne Anmeldung nutzbar
+Werbe-ID: Wird verwendet (Zweck: Werbung)
+Gesundheits-, Finanz- und Behörden-App: Nein (die App erstellt Rechnungsdateien, wickelt aber keine Zahlungen ab und ist keine Finanz-App im Sinn der Richtlinie)
+
+================================================================
+DATENSICHERHEIT (Formular in der Play Console)
+Daten erhoben oder weitergegeben: Ja, durch die Werbung (Google AdMob)
+Alle Daten bei der Übertragung verschlüsselt: Ja
+Nutzer können Löschung verlangen: Nein, die App speichert keine Daten bei mir. Die eigenen Daten löscht man in der App oder durch Deinstallation.
+
+Erhobene Daten (nur durch AdMob, werden mit Google geteilt, Zweck: Werbung/Marketing):
+ • Geräte- oder andere IDs (Werbe-ID)
+ • Ungefährer Standort (IP-Adresse)
+ • App-Aktivität: App-Interaktionen (Anzeige angezeigt oder angetippt)
+ • App-Informationen und Leistung: Diagnosedaten
+Nicht erhoben von mir: Name, E-Mail, Adresse, Fotos, Dateien, Kontakte, genauer Standort, Zahlungsdaten.
+Die Rechnungs-, Kunden- und Firmendaten bleiben auf dem Gerät und werden nicht übertragen. Beim Teilen entscheidet der Nutzer selbst, an welche App die Datei geht.
+
+Bitte die Angaben beim Ausfüllen noch einmal mit dem Google-Hinweis zu AdMob-Datenangaben abgleichen.
+
+================================================================
+GRAFIKEN
+App-Icon 512 x 512: Datei store/icon-512.png (im Repository Autoknigge/E-Rechnung)
+Feature-Grafik 1024 x 500: noch zu erstellen (das Querlogo kann Grundlage sein)
+Screenshots: mindestens 2, besser 4 bis 8 vom Handy (Startbildschirm, Rechnung bearbeiten, Rechnung prüfen und senden, Katalog, fertiges PDF mit GiroCode)
+
+================================================================
+TESTER-SEITE (autoknigge.de/testen)
+Beitritts-Link nach dem Anlegen der App: https://play.google.com/apps/testing/de.autoknigge.erechnung
+Track: alpha (geschlossener Test)
