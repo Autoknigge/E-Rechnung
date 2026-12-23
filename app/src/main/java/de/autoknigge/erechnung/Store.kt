@@ -1,0 +1,146 @@
+package de.autoknigge.erechnung
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** Daten des Nutzers: Unternehmen, Kunden, Rechnungen. Liegen nur auf dem Handy (und im gewählten Sicherungsordner). */
+class Data(
+    var company: Party = Party(),
+    var customers: MutableList<Party> = mutableListOf(),
+    var invoices: MutableList<Invoice> = mutableListOf(),
+    var prefix: String = "RE-",
+    var kleinunternehmer: Boolean = false,
+    var payDays: Int = 14
+)
+
+object Store {
+    private fun file(ctx: Context) = File(ctx.filesDir, "daten.json")
+
+    fun partyToJson(p: Party) = JSONObject().apply {
+        put("name", p.name); put("contact", p.contact); put("street", p.street); put("zip", p.zip); put("city", p.city)
+        put("country", p.country); put("vatId", p.vatId); put("taxNo", p.taxNo); put("email", p.email); put("phone", p.phone)
+        put("iban", p.iban); put("bic", p.bic); put("bank", p.bank); put("leitweg", p.leitweg)
+    }
+
+    fun partyFrom(o: JSONObject) = Party(
+        name = o.optString("name"), contact = o.optString("contact"), street = o.optString("street"), zip = o.optString("zip"),
+        city = o.optString("city"), country = o.optString("country", "DE").ifBlank { "DE" }, vatId = o.optString("vatId"),
+        taxNo = o.optString("taxNo"), email = o.optString("email"), phone = o.optString("phone"), iban = o.optString("iban"),
+        bic = o.optString("bic"), bank = o.optString("bank"), leitweg = o.optString("leitweg")
+    )
+
+    private fun invToJson(i: Invoice) = JSONObject().apply {
+        put("id", i.id); put("number", i.number); put("date", i.date); put("serviceDate", i.serviceDate); put("dueDate", i.dueDate)
+        put("seller", partyToJson(i.seller)); put("buyer", partyToJson(i.buyer))
+        put("positions", JSONArray().apply {
+            i.positions.forEach { p ->
+                put(JSONObject().put("desc", p.desc).put("qty", p.qty).put("unit", p.unit).put("price", p.price).put("vat", p.vat))
+            }
+        })
+        put("note", i.note); put("kleinunternehmer", i.kleinunternehmer); put("buyerRef", i.buyerRef); put("orderRef", i.orderRef)
+        put("paid", i.paid); put("credit", i.credit); put("refNumber", i.refNumber)
+    }
+
+    private fun invFrom(o: JSONObject): Invoice {
+        val arr = o.optJSONArray("positions") ?: JSONArray()
+        val pos = (0 until arr.length()).map {
+            val p = arr.getJSONObject(it)
+            Position(p.optString("desc"), p.optDouble("qty", 1.0), p.optString("unit", "C62"), p.optDouble("price", 0.0), p.optDouble("vat", 19.0))
+        }
+        return Invoice(
+            id = o.optString("id"), number = o.optString("number"), date = o.optString("date"), serviceDate = o.optString("serviceDate"),
+            dueDate = o.optString("dueDate"), seller = partyFrom(o.optJSONObject("seller") ?: JSONObject()),
+            buyer = partyFrom(o.optJSONObject("buyer") ?: JSONObject()), positions = pos, note = o.optString("note"),
+            kleinunternehmer = o.optBoolean("kleinunternehmer"), buyerRef = o.optString("buyerRef"), orderRef = o.optString("orderRef"),
+            paid = o.optBoolean("paid"), credit = o.optBoolean("credit"), refNumber = o.optString("refNumber")
+        )
+    }
+
+    fun toJson(d: Data): String = JSONObject().apply {
+        put("company", partyToJson(d.company))
+        put("customers", JSONArray().apply { d.customers.forEach { put(partyToJson(it)) } })
+        put("invoices", JSONArray().apply { d.invoices.forEach { put(invToJson(it)) } })
+        put("prefix", d.prefix); put("kleinunternehmer", d.kleinunternehmer); put("payDays", d.payDays)
+    }.toString()
+
+    fun fromJson(text: String): Data? = try {
+        val o = JSONObject(text)
+        val cs = o.optJSONArray("customers") ?: JSONArray()
+        val iv = o.optJSONArray("invoices") ?: JSONArray()
+        Data(
+            company = partyFrom(o.optJSONObject("company") ?: JSONObject()),
+            customers = (0 until cs.length()).map { partyFrom(cs.getJSONObject(it)) }.toMutableList(),
+            invoices = (0 until iv.length()).map { invFrom(iv.getJSONObject(it)) }.toMutableList(),
+            prefix = o.optString("prefix", "RE-"), kleinunternehmer = o.optBoolean("kleinunternehmer"), payDays = o.optInt("payDays", 14)
+        )
+    } catch (e: Exception) { null }
+
+    fun load(ctx: Context): Data {
+        val f = file(ctx)
+        if (!f.exists()) return Data()
+        return fromJson(f.readText()) ?: Data()
+    }
+
+    fun save(ctx: Context, d: Data) {
+        try {
+            val json = toJson(d)
+            val tmp = File(ctx.filesDir, "daten.json.tmp")
+            tmp.writeText(json)
+            if (!tmp.renameTo(file(ctx))) { file(ctx).writeText(json); tmp.delete() }
+            Backup.write(ctx, "E-Rechnung-Daten.json", "application/json", json.toByteArray())
+        } catch (e: Exception) {}
+    }
+
+    /** Archiv: erzeugte Dateien bleiben unverändert in der App liegen. */
+    fun archiveDir(ctx: Context): File = File(ctx.filesDir, "archiv").also { it.mkdirs() }
+}
+
+/** Sicherungsordner (vom Nutzer gewählt, bleibt bei Neuinstallation erhalten). */
+object Backup {
+    private const val PREFS = "backup"
+    private const val KEY = "tree"
+
+    fun tree(ctx: Context): Uri? {
+        val s = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return null
+        val u = Uri.parse(s)
+        return if (ctx.contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission }) u else null
+    }
+
+    fun setTree(ctx: Context, u: Uri) {
+        try {
+            ctx.contentResolver.takePersistableUriPermission(
+                u, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        } catch (e: Exception) {}
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, u.toString()).apply()
+    }
+
+    private fun find(ctx: Context, tree: Uri, name: String): Uri? {
+        val docId = DocumentsContract.getTreeDocumentId(tree)
+        val kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
+        ctx.contentResolver.query(
+            kids, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null
+        )?.use { c ->
+            while (c.moveToNext()) if (c.getString(1) == name) return DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
+        }
+        return null
+    }
+
+    fun write(ctx: Context, name: String, mime: String, bytes: ByteArray): Boolean {
+        val tree = tree(ctx) ?: return false
+        return try {
+            val f = find(ctx, tree, name) ?: DocumentsContract.createDocument(
+                ctx.contentResolver, DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)), mime, name
+            ) ?: return false
+            ctx.contentResolver.openOutputStream(f, "wt")?.use { it.write(bytes) } != null
+        } catch (e: Exception) { false }
+    }
+
+    fun read(ctx: Context, tree: Uri, name: String): ByteArray? = try {
+        find(ctx, tree, name)?.let { f -> ctx.contentResolver.openInputStream(f)?.use { it.readBytes() } }
+    } catch (e: Exception) { null }
+}

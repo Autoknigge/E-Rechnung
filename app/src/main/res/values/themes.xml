@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ERechnung" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@drawable/bg_screen</item>
+        <item name="android:textColor">#F8E7A4</item>
+        <item name="colorAccent">@color/gold</item>
+        <item name="colorPrimary">@color/tanne</item>
+        <item name="colorPrimaryDark">@color/tanne_dunkel</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

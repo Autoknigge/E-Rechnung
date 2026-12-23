@@ -1,0 +1,627 @@
+package de.autoknigge.erechnung
+
+import android.app.DatePickerDialog
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import java.io.File
+import java.math.BigDecimal
+import java.util.Calendar
+
+/** E-Rechnung – Rechnungen und Gutschriften als XRechnung (XML) und ZUGFeRD (PDF mit XML) schreiben. */
+class MainActivity : AppCompatActivity() {
+
+    companion object {
+        private const val URL_HOME = "https://autoknigge.de"
+        private const val URL_APPS = "https://autoknigge.de/apps/"
+        private const val URL_IMPRINT = "https://autoknigge.de/impressum"
+        private const val URL_PRIVACY = "https://autoknigge.de/e-rechnung/datenschutz.html"
+        private val GOLD = Color.parseColor("#D4AF37")
+        private val INK = Color.parseColor("#F3EBCB")
+        private val DIM = Color.parseColor("#A9B8AE")
+        private val BAD = Color.parseColor("#FF8A7A")
+        private val GOOD = Color.parseColor("#8FE3A5")
+        private val PANEL = Color.parseColor("#1A2C20")
+        private val FIELD = Color.parseColor("#0F1B14")
+        private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+        private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+    }
+
+    private lateinit var data: Data
+    private lateinit var content: FrameLayout
+    private lateinit var adBox: FrameLayout
+    private lateinit var adManager: AdManager
+    private var settingsLink: TextView? = null
+    private val backStack = ArrayList<() -> Unit>()
+    private var current: () -> Unit = {}
+
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            Backup.setTree(this, uri)
+            val bytes = Backup.read(this, uri, "E-Rechnung-Daten.json")
+            val restored = bytes?.let { Store.fromJson(String(it)) }
+            if (restored != null && (data.invoices.isEmpty() && data.customers.isEmpty())) {
+                data = restored
+                Toast.makeText(this, "Daten aus dem Sicherungsordner wiederhergestellt", Toast.LENGTH_LONG).show()
+            }
+            persist()
+            current()
+        }
+    }
+
+    private val xmlPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importPick(uri)
+    }
+
+    private fun persist() = Store.save(this, data)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        data = Store.load(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_screen)
+        }
+        Ui.insets(root)
+        content = FrameLayout(this)
+        root.addView(content, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        adBox = FrameLayout(this).apply { setBackgroundResource(R.drawable.bg_ad) }
+        root.addView(adBox, LinearLayout.LayoutParams(MATCH, dp(56)))
+        setContentView(root)
+        adManager = AdManager(this, adBox, null, true)
+        adBox.post { adManager.start() }
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex).invoke() else finish()
+            }
+        })
+        home()
+        if (Backup.tree(this) == null && data.invoices.isEmpty() && data.customers.isEmpty() && data.company.name.isBlank()) askFolder()
+    }
+
+    override fun onPause() { if (::adManager.isInitialized) adManager.pause(); super.onPause() }
+    override fun onResume() { super.onResume(); if (::adManager.isInitialized) adManager.resume() }
+    override fun onDestroy() { if (::adManager.isInitialized) adManager.destroy(); super.onDestroy() }
+
+    private fun askFolder() {
+        AlertDialog.Builder(this)
+            .setTitle("Sicherungsordner wählen")
+            .setMessage("Damit deine Rechnungen auch nach einer Neuinstallation nicht verloren gehen, sichert die App sie in einen Ordner deiner Wahl (z. B. Dokumente → E-Rechnung). Nach einer Neuinstallation wählst du denselben Ordner wieder aus.")
+            .setPositiveButton("Ordner wählen") { _, _ -> try { folderPicker.launch(null) } catch (e: Exception) {} }
+            .setNegativeButton("Jetzt nicht", null)
+            .show()
+    }
+
+    // ------------------------------------------------------------------ Hilfen für die Oberfläche
+
+    private fun show(title: String, back: (() -> Unit)?, build: (LinearLayout) -> Unit) {
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(24))
+        }
+        scroll.addView(col, MATCH, WRAP)
+        if (title.isNotEmpty()) {
+            val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            if (back != null) bar.addView(tv("‹", 30f, GOLD, true).apply {
+                setPadding(dp(4), 0, dp(14), dp(4)); setOnClickListener { back() }
+            })
+            bar.addView(tv(title, 22f, GOLD, true))
+            col.addView(bar, lp(0, 8))
+        }
+        build(col)
+        content.removeAllViews()
+        content.addView(scroll, MATCH, MATCH)
+    }
+
+    private fun tv(s: String, size: Float = 15f, color: Int = INK, bold: Boolean = false) = TextView(this).apply {
+        text = s; textSize = size; setTextColor(color)
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+    }
+
+    private fun lp(top: Int = 8, bottom: Int = 0) = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(top); bottomMargin = dp(bottom) }
+
+    private fun card(parent: LinearLayout, top: Int = 10): LinearLayout {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = GradientDrawable().apply { setColor(PANEL); cornerRadius = dp(12).toFloat() }
+        }
+        parent.addView(c, lp(top))
+        return c
+    }
+
+    private fun button(label: String, primary: Boolean = false, click: () -> Unit) = TextView(this).apply {
+        text = label; textSize = 16f; gravity = Gravity.CENTER
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(dp(14), dp(13), dp(14), dp(13))
+        if (primary) { setBackgroundResource(R.drawable.bg_btn_gold); setTextColor(Color.BLACK) }
+        else {
+            background = GradientDrawable().apply { setColor(Color.TRANSPARENT); setStroke(dp(2), GOLD); cornerRadius = dp(14).toFloat() }
+            setTextColor(GOLD)
+        }
+        setOnClickListener { click() }
+    }
+
+    private fun field(parent: LinearLayout, label: String, value: String, type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES): EditText {
+        parent.addView(tv(label, 12f, DIM), lp(8))
+        val e = EditText(this).apply {
+            setText(value); inputType = type; setTextColor(INK); textSize = 16f
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            background = GradientDrawable().apply { setColor(FIELD); cornerRadius = dp(8).toFloat(); setStroke(dp(1), Color.parseColor("#34503C")) }
+        }
+        parent.addView(e, lp(2))
+        return e
+    }
+
+    private fun isoToDe(iso: String): String { val p = iso.split("-"); return if (p.size == 3) "${p[2]}.${p[1]}.${p[0]}" else iso }
+    private fun deToIso(de: String): String {
+        val p = de.trim().split(".")
+        return if (p.size == 3 && p[2].length == 4) "${p[2]}-${p[1].padStart(2, '0')}-${p[0].padStart(2, '0')}" else ""
+    }
+    private fun today(): String {
+        val c = Calendar.getInstance()
+        return String.format("%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
+    }
+    private fun plusDays(iso: String, days: Int): String {
+        val p = iso.split("-")
+        val c = Calendar.getInstance().apply { set(p[0].toInt(), p[1].toInt() - 1, p[2].toInt()); add(Calendar.DAY_OF_MONTH, days) }
+        return String.format("%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
+    }
+    private fun dateField(parent: LinearLayout, label: String, iso: String): EditText {
+        val e = field(parent, label, isoToDe(iso), InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_DATE)
+        e.isFocusable = false
+        e.setOnClickListener {
+            val cur = deToIso(e.text.toString()).ifBlank { today() }.split("-")
+            DatePickerDialog(this, { _, y, m, d -> e.setText(String.format("%02d.%02d.%04d", d, m + 1, y)) }, cur[0].toInt(), cur[1].toInt() - 1, cur[2].toInt()).show()
+        }
+        return e
+    }
+
+    private fun gross(inv: Invoice) = money(totals(inv).gross) + " €"
+
+    // ------------------------------------------------------------------ Start
+
+    private fun home() {
+        current = { home() }
+        backStack.clear()
+        show("", null) { col ->
+            col.addView(tv("E-Rechnung", 28f, GOLD, true), lp(6))
+            col.addView(tv("Rechnungen und Gutschriften als XRechnung und ZUGFeRD", 13f, DIM), lp(2, 6))
+            if (data.company.name.isBlank()) {
+                val c = card(col)
+                c.addView(tv("Zuerst: Dein Unternehmen eintragen (Name, Anschrift, Steuernummer, IBAN).", 14f, BAD))
+                c.addView(button("Mein Unternehmen", true) { company() }, lp(10))
+            }
+            col.addView(button("＋ Neue Rechnung", true) { editInvoice(newInvoice(false), true) }, lp(10))
+            col.addView(button("＋ Neue Gutschrift") { editInvoice(newInvoice(true), true) }, lp(8))
+            col.addView(tv("Deine Rechnungen", 17f, GOLD, true), lp(18, 4))
+            if (data.invoices.isEmpty()) col.addView(tv("Noch keine Rechnung.", 14f, DIM), lp(4))
+            for (inv in data.invoices.sortedByDescending { it.date + it.number }) {
+                val c = card(col, 8)
+                val state = if (inv.paid) "bezahlt" else "offen"
+                c.addView(tv((if (inv.credit) "Gutschrift " else "Rechnung ") + inv.number, 16f, INK, true))
+                c.addView(tv("${inv.buyer.name} · ${isoToDe(inv.date)}", 13f, DIM), lp(2))
+                c.addView(tv("${gross(inv)} · $state", 14f, if (inv.paid) GOOD else GOLD), lp(2))
+                c.setOnClickListener { viewInvoice(inv) }
+            }
+            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(row, lp(18))
+            row.addView(button("Kunden") { customers() })
+            row.addView(button("Mein Unternehmen") { company() }, lp(8))
+            row.addView(button("Archiv und Sicherung") { archive() }, lp(8))
+            row.addView(button("E-Rechnung lesen (XML oder PDF)") { try { xmlPicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
+            row.addView(button("Info") { info() }, lp(8))
+            col.addView(tv("Eine Idee von autoknigge.de", 13f, DIM).apply {
+                setOnClickListener { Ui.openUrl(this@MainActivity, URL_HOME) }; gravity = Gravity.CENTER
+            }, lp(18))
+        }
+    }
+
+    private fun nextNumber(credit: Boolean): String {
+        val year = today().substring(0, 4)
+        val pre = if (credit) "GS-" else data.prefix
+        val base = "$pre$year-"
+        val max = data.invoices.filter { it.credit == credit && it.number.startsWith(base) }
+            .mapNotNull { it.number.removePrefix(base).toIntOrNull() }.maxOrNull() ?: 0
+        return base + (max + 1).toString().padStart(3, '0')
+    }
+
+    private fun newInvoice(credit: Boolean): Invoice {
+        val d = today()
+        return Invoice(
+            number = nextNumber(credit), date = d, serviceDate = d, dueDate = plusDays(d, data.payDays),
+            seller = data.company, kleinunternehmer = data.kleinunternehmer, credit = credit
+        )
+    }
+
+    // ------------------------------------------------------------------ Unternehmen und Kunden
+
+    private fun partyForm(col: LinearLayout, p: Party, isCompany: Boolean): () -> Party {
+        val name = field(col, if (isCompany) "Firmenname oder Name" else "Name / Firma des Kunden", p.name)
+        val contact = field(col, if (isCompany) "Ansprechpartner (Pflicht für XRechnung)" else "Ansprechpartner (optional)", p.contact)
+        val street = field(col, "Straße und Hausnummer", p.street)
+        val zip = field(col, "PLZ", p.zip, InputType.TYPE_CLASS_TEXT)
+        val city = field(col, "Ort", p.city)
+        val country = field(col, "Land (Kürzel, z. B. DE)", p.country, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+        val vat = field(col, "USt-IdNr. (z. B. DE123456789)", p.vatId, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+        var tax: EditText? = null
+        var phone: EditText? = null
+        var iban: EditText? = null
+        var bic: EditText? = null
+        var bank: EditText? = null
+        var leit: EditText? = null
+        if (isCompany) {
+            tax = field(col, "Steuernummer (wenn keine USt-IdNr.)", p.taxNo)
+            phone = field(col, "Telefon", p.phone, InputType.TYPE_CLASS_PHONE)
+        }
+        val mail = field(col, "E-Mail", p.email, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        if (isCompany) {
+            iban = field(col, "IBAN", p.iban, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+            bic = field(col, "BIC (optional)", p.bic, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+            bank = field(col, "Bank (optional)", p.bank)
+        } else {
+            leit = field(col, "Leitweg-ID / Käuferreferenz (bei Behörden Pflicht)", p.leitweg)
+        }
+        return {
+            Party(
+                name = name.text.toString().trim(), contact = contact.text.toString().trim(), street = street.text.toString().trim(),
+                zip = zip.text.toString().trim(), city = city.text.toString().trim(), country = country.text.toString().trim().ifBlank { "DE" },
+                vatId = vat.text.toString().replace(" ", "").trim(), taxNo = tax?.text?.toString()?.trim() ?: "",
+                email = mail.text.toString().trim(), phone = phone?.text?.toString()?.trim() ?: "",
+                iban = iban?.text?.toString()?.replace(" ", "")?.trim() ?: "", bic = bic?.text?.toString()?.trim() ?: "",
+                bank = bank?.text?.toString()?.trim() ?: "", leitweg = leit?.text?.toString()?.trim() ?: ""
+            )
+        }
+    }
+
+    private fun company() {
+        current = { company() }
+        backStack.add { home() }
+        show("Mein Unternehmen", { backStack.removeLastOrNull(); home() }) { col ->
+            val read = partyForm(col, data.company, true)
+            col.addView(tv("Rechnungsnummern", 15f, GOLD, true), lp(16))
+            val prefix = field(col, "Vorsatz der Rechnungsnummer (z. B. RE-)", data.prefix)
+            val days = field(col, "Zahlungsziel in Tagen", data.payDays.toString(), InputType.TYPE_CLASS_NUMBER)
+            val klein = CheckBox(this).apply {
+                text = "Kleinunternehmer (§ 19 UStG): keine Umsatzsteuer ausweisen"; setTextColor(INK); isChecked = data.kleinunternehmer
+            }
+            col.addView(klein, lp(12))
+            col.addView(button("Speichern", true) {
+                data.company = read()
+                data.prefix = prefix.text.toString().trim().ifBlank { "RE-" }
+                data.payDays = days.text.toString().toIntOrNull() ?: 14
+                data.kleinunternehmer = klein.isChecked
+                persist(); backStack.clear(); home()
+            }, lp(18))
+        }
+    }
+
+    private fun customers() {
+        current = { customers() }
+        backStack.add { home() }
+        show("Kunden", { backStack.removeLastOrNull(); home() }) { col ->
+            col.addView(button("＋ Neuer Kunde", true) { editCustomer(null) }, lp(8))
+            if (data.customers.isEmpty()) col.addView(tv("Noch kein Kunde.", 14f, DIM), lp(10))
+            for (cu in data.customers.sortedBy { it.name.lowercase() }) {
+                val c = card(col, 8)
+                c.addView(tv(cu.name, 16f, INK, true))
+                c.addView(tv("${cu.street}, ${cu.zip} ${cu.city}", 13f, DIM), lp(2))
+                c.setOnClickListener { editCustomer(cu) }
+            }
+        }
+    }
+
+    private fun editCustomer(cu: Party?, after: ((Party) -> Unit)? = null) {
+        current = { editCustomer(cu, after) }
+        backStack.add { if (after == null) customers() else home() }
+        show(if (cu == null) "Neuer Kunde" else "Kunde bearbeiten", { backStack.removeLastOrNull(); if (after == null) customers() else home() }) { col ->
+            val read = partyForm(col, cu ?: Party(), false)
+            col.addView(button("Speichern", true) {
+                val np = read()
+                if (np.name.isBlank()) { Toast.makeText(this, "Bitte einen Namen eintragen.", Toast.LENGTH_SHORT).show(); return@button }
+                if (cu != null) { val i = data.customers.indexOf(cu); if (i >= 0) data.customers[i] = np } else data.customers.add(np)
+                persist(); backStack.clear()
+                if (after != null) after(np) else customers()
+            }, lp(18))
+            if (cu != null) col.addView(button("Löschen") {
+                AlertDialog.Builder(this).setMessage("Kunden „${cu.name}“ löschen? Bestehende Rechnungen bleiben unverändert.")
+                    .setPositiveButton("Löschen") { _, _ -> data.customers.remove(cu); persist(); backStack.clear(); customers() }
+                    .setNegativeButton("Abbrechen", null).show()
+            }, lp(10))
+        }
+    }
+
+    // ------------------------------------------------------------------ Rechnung bearbeiten
+
+    private fun editInvoice(start: Invoice, isNew: Boolean) {
+        var inv = start
+        current = { editInvoice(inv, isNew) }
+        backStack.add { home() }
+        show((if (inv.credit) "Gutschrift" else "Rechnung") + (if (isNew) " neu" else " bearbeiten"), {
+            AlertDialog.Builder(this).setMessage("Ohne Speichern verlassen?")
+                .setPositiveButton("Verlassen") { _, _ -> backStack.clear(); home() }.setNegativeButton("Bleiben", null).show()
+        }) { col ->
+            val cc = card(col)
+            cc.addView(tv("Kunde", 12f, DIM))
+            val cl = tv(if (inv.buyer.name.isBlank()) "Kunde wählen …" else inv.buyer.name + "\n" + inv.buyer.street + ", " + inv.buyer.zip + " " + inv.buyer.city, 16f, if (inv.buyer.name.isBlank()) GOLD else INK, true)
+            cc.addView(cl, lp(4))
+            val numberE = field(col, if (inv.credit) "Gutschrift-Nr." else "Rechnungsnummer", inv.number)
+            val refE = if (inv.credit) field(col, "Nummer der ursprünglichen Rechnung", inv.refNumber) else null
+            val dateE = dateField(col, "Rechnungsdatum", inv.date)
+            val svcE = dateField(col, "Leistungsdatum", inv.serviceDate.ifBlank { inv.date })
+            val dueE = if (!inv.credit) dateField(col, "Zahlbar bis", inv.dueDate.ifBlank { plusDays(inv.date, data.payDays) }) else null
+            val buyerRefE = field(col, "Leitweg-ID / Referenz des Kunden (optional)", inv.buyerRef.ifBlank { inv.buyer.leitweg })
+            val orderE = field(col, "Bestellnummer des Kunden (optional)", inv.orderRef)
+            val klein = CheckBox(this).apply {
+                text = "Kleinunternehmer (§ 19 UStG): ohne Umsatzsteuer"; setTextColor(INK); isChecked = inv.kleinunternehmer
+            }
+            col.addView(klein, lp(10))
+            col.addView(tv("Positionen", 17f, GOLD, true), lp(14, 2))
+            val posBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(posBox, lp(0))
+            val sumT = tv("", 16f, GOLD, true)
+            val noteE = field(col, "Hinweistext auf der Rechnung (optional)", inv.note, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+
+            fun collect(): Invoice = inv.copy(
+                number = numberE.text.toString().trim(), refNumber = refE?.text?.toString()?.trim() ?: "",
+                date = deToIso(dateE.text.toString()), serviceDate = deToIso(svcE.text.toString()),
+                dueDate = dueE?.let { deToIso(it.text.toString()) } ?: inv.dueDate,
+                buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(),
+                kleinunternehmer = klein.isChecked, note = noteE.text.toString().trim(), seller = data.company
+            )
+
+            fun redraw() {
+                posBox.removeAllViews()
+                val tmp = collect()
+                inv.positions.forEachIndexed { i, p ->
+                    val c = card(posBox, 6)
+                    c.addView(tv(p.desc.ifBlank { "(ohne Beschreibung)" }, 15f, INK, true))
+                    c.addView(tv("${p.qty.toString().removeSuffix(".0")} ${unitName(p.unit)} × ${money(bd(p.price))} €" +
+                        (if (tmp.kleinunternehmer) "" else " · ${p.vat.toString().removeSuffix(".0")} % USt") + " = ${money(lineTotal(p))} €", 13f, DIM), lp(2))
+                    c.setOnClickListener { editPosition(p) { np ->
+                        inv = collect()
+                        inv = inv.copy(positions = inv.positions.toMutableList().also { l -> if (np == null) l.removeAt(i) else l[i] = np })
+                        redraw()
+                    } }
+                }
+                sumT.text = "Summe: " + money(totals(tmp.copy(positions = inv.positions)).gross) + " €"
+            }
+            klein.setOnCheckedChangeListener { _, _ -> inv = collect(); redraw() }
+            col.addView(button("＋ Position") {
+                editPosition(Position(vat = if (klein.isChecked) 0.0 else 19.0)) { np ->
+                    inv = collect()
+                    if (np != null) inv = inv.copy(positions = inv.positions + np)
+                    redraw()
+                }
+            }, lp(8), )
+            posBox.post { }
+            col.addView(sumT, lp(10))
+            if (inv.positions.size == 1 && inv.positions[0].desc.isBlank() && inv.positions[0].price == 0.0) inv = inv.copy(positions = emptyList())
+            redraw()
+            cl.setOnClickListener {
+                chooseCustomer { cu ->
+                    inv = collect().copy(buyer = cu, buyerRef = collect().buyerRef.ifBlank { cu.leitweg })
+                    editInvoiceKeep(inv, isNew)
+                }
+            }
+            col.addView(button("Weiter: Prüfen und senden", true) {
+                val c = collect()
+                if (c.date.isBlank()) { Toast.makeText(this, "Bitte ein gültiges Datum wählen.", Toast.LENGTH_SHORT).show(); return@button }
+                val withDue = if (c.dueDate.isBlank() || c.credit) c.copy(dueDate = plusDays(c.date, data.payDays)) else c
+                val i = data.invoices.indexOfFirst { it.id == withDue.id }
+                if (i >= 0) data.invoices[i] = withDue else data.invoices.add(withDue)
+                persist(); backStack.clear(); viewInvoice(withDue)
+            }, lp(18))
+        }
+    }
+
+    private fun editInvoiceKeep(inv: Invoice, isNew: Boolean) { backStack.removeLastOrNull(); editInvoice(inv, isNew) }
+
+    private fun chooseCustomer(done: (Party) -> Unit) {
+        val items = data.customers.sortedBy { it.name.lowercase() }
+        val names = (items.map { it.name } + "＋ Neuer Kunde").toTypedArray()
+        AlertDialog.Builder(this).setTitle("Kunde wählen").setItems(names) { _, w ->
+            if (w < items.size) done(items[w]) else editCustomer(null) { np -> done(np) }
+        }.show()
+    }
+
+    private fun editPosition(p: Position, done: (Position?) -> Unit) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
+        val d = field(box, "Beschreibung", p.desc)
+        val q = field(box, "Menge", p.qty.toString().removeSuffix(".0"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val price = field(box, "Einzelpreis netto in €", if (p.price == 0.0) "" else p.price.toString().removeSuffix(".0"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        var unit = p.unit
+        var vat = p.vat
+        val unitB = button("Einheit: ${unitName(unit)}") {}
+        unitB.setOnClickListener {
+            AlertDialog.Builder(this).setItems(UNITS.map { it.second }.toTypedArray()) { _, w -> unit = UNITS[w].first; unitB.text = "Einheit: ${unitName(unit)}" }.show()
+        }
+        box.addView(unitB, lp(10))
+        val vatB = button("USt-Satz: ${vat.toString().removeSuffix(".0")} %") {}
+        vatB.setOnClickListener {
+            val opts = arrayOf("19 %", "7 %", "0 %")
+            AlertDialog.Builder(this).setItems(opts) { _, w -> vat = doubleArrayOf(19.0, 7.0, 0.0)[w]; vatB.text = "USt-Satz: ${opts[w]}" }.show()
+        }
+        box.addView(vatB, lp(8))
+        val sv = ScrollView(this).also { it.addView(box) }
+        val b = AlertDialog.Builder(this).setTitle("Position").setView(sv)
+            .setPositiveButton("OK") { _, _ ->
+                done(Position(d.text.toString().trim(), q.text.toString().replace(',', '.').toDoubleOrNull() ?: 1.0, unit,
+                    price.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0, vat))
+            }.setNegativeButton("Abbrechen", null)
+        if (p.desc.isNotBlank() || p.price != 0.0) b.setNeutralButton("Löschen") { _, _ -> done(null) }
+        b.show()
+    }
+
+    // ------------------------------------------------------------------ Prüfen und senden
+
+    private fun viewInvoice(inv0: Invoice) {
+        val inv = data.invoices.firstOrNull { it.id == inv0.id } ?: inv0
+        current = { viewInvoice(inv) }
+        backStack.clear(); backStack.add { home() }
+        show((if (inv.credit) "Gutschrift " else "Rechnung ") + inv.number, { backStack.clear(); home() }) { col ->
+            val t = totals(inv)
+            val c = card(col, 6)
+            c.addView(tv(inv.buyer.name, 17f, INK, true))
+            c.addView(tv("${inv.buyer.street}, ${inv.buyer.zip} ${inv.buyer.city}", 13f, DIM), lp(2))
+            c.addView(tv("Datum ${isoToDe(inv.date)}" + (if (inv.credit) "" else " · zahlbar bis ${isoToDe(inv.dueDate)}"), 13f, DIM), lp(4))
+            inv.positions.forEach { p -> c.addView(tv("• ${p.desc}: ${money(lineTotal(p))} €", 13f, INK), lp(4)) }
+            c.addView(tv("Netto ${money(t.net)} € · USt ${money(t.taxTotal)} €", 13f, DIM), lp(8))
+            c.addView(tv("Gesamt ${money(t.gross)} €", 18f, GOLD, true), lp(2))
+            val probs = problems(inv)
+            if (probs.isNotEmpty()) {
+                val pc = card(col)
+                pc.addView(tv("Das fehlt noch für eine gültige E-Rechnung:", 14f, BAD, true))
+                probs.forEach { pc.addView(tv("• $it", 14f, BAD), lp(3)) }
+                pc.addView(button("Rechnung bearbeiten", true) { backStack.clear(); editInvoice(inv, false) }, lp(10))
+                pc.addView(button("Mein Unternehmen ergänzen") { company() }, lp(8))
+            } else {
+                col.addView(tv("Alle Pflichtangaben sind vorhanden.", 14f, GOOD), lp(10))
+                col.addView(button("XRechnung (XML) senden", true) { export(inv, Profile.XRECHNUNG) }, lp(10))
+                col.addView(button("ZUGFeRD (PDF mit XML) senden", true) { export(inv, Profile.ZUGFERD) }, lp(10))
+                col.addView(button("Nur lesbares PDF senden") { export(inv, null) }, lp(8))
+            }
+            col.addView(button("Bearbeiten") { backStack.clear(); editInvoice(inv, false) }, lp(14))
+            if (!inv.credit) col.addView(button("Gutschrift dazu erstellen") {
+                val g = newInvoice(true).copy(buyer = inv.buyer, refNumber = inv.number, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef)
+                backStack.clear(); editInvoice(g, true)
+            }, lp(8))
+            col.addView(button(if (inv.paid) "Als offen markieren" else "Als bezahlt markieren") {
+                val i = data.invoices.indexOfFirst { it.id == inv.id }
+                if (i >= 0) { data.invoices[i] = inv.copy(paid = !inv.paid); persist(); viewInvoice(data.invoices[i]) }
+            }, lp(8))
+            col.addView(button("Löschen") {
+                AlertDialog.Builder(this).setMessage("Diese Rechnung wirklich löschen? Schon erzeugte Dateien im Archiv bleiben erhalten.")
+                    .setPositiveButton("Löschen") { _, _ -> data.invoices.removeAll { it.id == inv.id }; persist(); backStack.clear(); home() }
+                    .setNegativeButton("Abbrechen", null).show()
+            }, lp(8))
+        }
+    }
+
+    private fun safe(s: String) = s.replace(Regex("[^A-Za-z0-9_.-]"), "_")
+
+    private fun export(inv: Invoice, profile: Profile?) {
+        try {
+            val pdf = PdfRender.render(inv)
+            val name: String
+            val mime: String
+            val bytes: ByteArray
+            when (profile) {
+                Profile.XRECHNUNG -> {
+                    name = "${safe(inv.number)}_xrechnung.xml"; mime = "application/xml"
+                    bytes = buildXml(inv, Profile.XRECHNUNG).toByteArray(Charsets.UTF_8)
+                }
+                Profile.ZUGFERD -> {
+                    val xml = buildXml(inv, Profile.ZUGFERD).toByteArray(Charsets.UTF_8)
+                    val emb = PdfEmbed.embed(pdf, xml)
+                    if (emb == null) { Toast.makeText(this, "Das ZUGFeRD-PDF konnte nicht erzeugt werden. Bitte XRechnung (XML) nutzen.", Toast.LENGTH_LONG).show(); return }
+                    name = "${safe(inv.number)}_zugferd.pdf"; mime = "application/pdf"; bytes = emb
+                }
+                null -> { name = "${safe(inv.number)}.pdf"; mime = "application/pdf"; bytes = pdf }
+            }
+            File(Store.archiveDir(this), name).writeBytes(bytes)
+            Backup.write(this, name, mime, bytes)
+            val share = File(cacheDir, "teilen").also { it.mkdirs() }
+            val f = File(share, name); f.writeBytes(bytes)
+            val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = mime; putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, (if (inv.credit) "Gutschrift " else "Rechnung ") + inv.number)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }, "Senden"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Fehler beim Erzeugen: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // ------------------------------------------------------------------ Archiv, Info, Lesen
+
+    private fun archive() {
+        current = { archive() }
+        backStack.add { home() }
+        show("Archiv und Sicherung", { backStack.removeLastOrNull(); home() }) { col ->
+            val c = card(col, 6)
+            val tree = Backup.tree(this)
+            c.addView(tv(if (tree != null) "Sicherungsordner ist eingerichtet. Alle Daten und erzeugten Dateien werden dort mitgesichert." else "Noch kein Sicherungsordner gewählt.", 14f, if (tree != null) GOOD else BAD))
+            c.addView(button(if (tree != null) "Ordner ändern oder wiederherstellen" else "Sicherungsordner wählen", true) { try { folderPicker.launch(null) } catch (e: Exception) {} }, lp(10))
+            col.addView(tv("Erzeugte Dateien (unverändert aufbewahrt)", 16f, GOLD, true), lp(18, 4))
+            val files = Store.archiveDir(this).listFiles()?.sortedByDescending { it.lastModified() } ?: emptyList()
+            if (files.isEmpty()) col.addView(tv("Noch nichts erzeugt.", 14f, DIM), lp(4))
+            for (f in files) {
+                val cc = card(col, 6)
+                cc.addView(tv(f.name, 14f, INK, true))
+                cc.addView(button("Erneut senden") {
+                    val share = File(cacheDir, "teilen").also { it.mkdirs() }
+                    val out = File(share, f.name); f.copyTo(out, true)
+                    val mime = if (f.name.endsWith(".xml")) "application/xml" else "application/pdf"
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                        type = mime; putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(this@MainActivity, "$packageName.files", out))
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }, "Senden"))
+                }, lp(8))
+            }
+            col.addView(tv("Aufbewahrung: Rechnungen müssen in Deutschland 8 Jahre aufbewahrt werden (Buchungsbelege). Gib deiner Steuerberatung den Sicherungsordner oder die XML-Dateien.", 12f, DIM), lp(16))
+        }
+    }
+
+    private fun importPick(uri: Uri) {
+        try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return
+            var xml = bytes
+            if (String(bytes, 0, minOf(4, bytes.size), Charsets.ISO_8859_1) == "%PDF") {
+                xml = PdfExtract.xml(bytes) ?: run { Toast.makeText(this, "In diesem PDF ist keine E-Rechnung eingebettet.", Toast.LENGTH_LONG).show(); return }
+            }
+            val r = Reader.read(String(xml, Charsets.UTF_8))
+            current = { home() }
+            backStack.clear(); backStack.add { home() }
+            show("E-Rechnung gelesen", { backStack.clear(); home() }) { col ->
+                val c = card(col, 6)
+                r.lines.forEach { (k, v) -> c.addView(tv(k, 12f, DIM), lp(8)); c.addView(tv(v, 15f, INK)) }
+                col.addView(tv("Die Daten werden nur angezeigt und nicht gespeichert.", 12f, DIM), lp(10))
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Die Datei konnte nicht gelesen werden.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun info() {
+        current = { info() }
+        backStack.add { home() }
+        show("Info", { backStack.removeLastOrNull(); home() }) { col ->
+            col.addView(tv(
+                "Mit E-Rechnung schreibst du Rechnungen und Gutschriften im Format XRechnung (XML) oder ZUGFeRD (PDF mit eingebetteter XML-Datei). " +
+                    "Beide folgen der europäischen Norm EN 16931.\n\n" +
+                    "Pflicht in Deutschland: Empfangen können müssen alle Unternehmen seit 1.1.2025. Ausstellen müssen Unternehmen mit über 800.000 € Vorjahresumsatz ab 1.1.2027, alle anderen inländischen B2B-Umsätze ab 1.1.2028. Kleinbetragsrechnungen bis 250 € und Kleinunternehmer sind beim Ausstellen ausgenommen.\n\n" +
+                    "Hinweis: Das ZUGFeRD-PDF enthält die Rechnungsdaten als XML. Es ist kein zertifiziertes PDF/A-3. Die App ersetzt keine Steuerberatung.", 14f, INK), lp(4))
+            col.addView(button("Datenschutz") { Ui.openUrl(this, URL_PRIVACY) }, lp(14))
+            col.addView(button("Impressum") { Ui.openUrl(this, URL_IMPRINT) }, lp(8))
+            col.addView(button("Weitere Apps") { Ui.openUrl(this, URL_APPS) }, lp(8))
+            col.addView(tv("Eine Idee von autoknigge.de", 13f, DIM).apply { gravity = Gravity.CENTER }, lp(16))
+        }
+    }
+}
