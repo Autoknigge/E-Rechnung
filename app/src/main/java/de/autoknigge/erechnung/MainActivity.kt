@@ -492,13 +492,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Hauptgruppe aus der Gruppennummer: 1xx = Motor & Inspektion usw. */
+    /** Hauptgruppe aus der ersten Ziffer der Gruppennummer. Die festen Namen (Motor, Bremsanlage …) gelten nur für den Kfz-Katalog,
+     *  bei allen anderen Katalogen heißt die Hauptgruppe nach ihren eigenen Gruppen. */
     private fun mainGroup(cat: String): String {
         val d = cat.trim().firstOrNull()
-        val names = mapOf('0' to "000 Diagnostik, Arbeitszeit & Prüfungen", '1' to "100 Motor & Inspektion", '2' to "200 Bremsanlage", '3' to "300 Fahrwerk & Räder",
-            '4' to "400 Elektrik & Klima", '5' to "500 Karosserie & Lack", '6' to "600 Kupplung & Getriebe", '7' to "700 Zubehör",
-            '8' to "800 E-Mobilität & Hybrid", '9' to "900 Sonstiges")
-        return if (d != null && d.isDigit()) names[d] ?: "Weitere" else "Weitere Gruppen"
+        if (d == null || !d.isDigit()) return "Weitere Gruppen"
+        val kfz = data.catalog.any { it.cat.contains("Bremsanlage", true) || it.cat.contains("Motor", true) && it.cat.trim().startsWith("1") }
+        if (kfz) {
+            val names = mapOf('0' to "000 Diagnostik, Arbeitszeit & Prüfungen", '1' to "100 Motor & Inspektion", '2' to "200 Bremsanlage", '3' to "300 Fahrwerk & Räder",
+                '4' to "400 Elektrik & Klima", '5' to "500 Karosserie & Lack", '6' to "600 Kupplung & Getriebe", '7' to "700 Zubehör",
+                '8' to "800 E-Mobilität & Hybrid", '9' to "900 Sonstiges")
+            return names[d] ?: "Weitere"
+        }
+        val own = data.catalog.map { it.cat.trim() }.filter { it.startsWith(d) }.distinct().sorted()
+            .map { it.dropWhile { c -> c.isDigit() }.trim() }.filter { it.isNotBlank() }
+        val label = if (own.isEmpty()) "" else ": " + own.take(2).joinToString(", ") + if (own.size > 2) " …" else ""
+        return "${d}00er Gruppen$label"
     }
 
     private fun editCatItem(it0: CatItem, done: (CatItem?) -> Unit) {
