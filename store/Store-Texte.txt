@@ -25,6 +25,7 @@ DAS KANN DIE APP
 • Kleinunternehmer-Regelung (§ 19 UStG) mit passendem Hinweis
 • Firmenlogo auf der Rechnung
 • Firmendaten aus Briefbogen, Visitenkarte oder Rechnung einlesen: Foto oder PDF genügt, die Texterkennung läuft auf dem Handy, bei Absender und Kunde
+• Katalogsuche: Gewerbe, Abkürzung oder Stichwort eintippen (auch mit Tippfehlern), und die App schlägt dir bis zu fünf passende Kataloge vor
 • GiroCode (QR-Code) am Seitenende: Der Kunde scannt ihn mit seiner Banking-App, und die Überweisung ist ausgefüllt
 • Positionskatalog mit Artikelnummern: Nummer oder die ersten Buchstaben eintippen, und die Position erscheint mit Einheit, Preis und Steuersatz
 • Kataloge für verschiedene Gewerbe zum Herunterladen, zum Beispiel für die Autowerkstatt. Du kannst alles ändern, eigene Preise eintragen und den Katalog als Datei sichern oder weitergeben
@@ -34,7 +35,7 @@ DAS KANN DIE APP
 • Sicherungsordner deiner Wahl: Rechnungen, Kunden, Katalog und Logo bleiben auch nach einer Neuinstallation erhalten
 
 DATENSCHUTZ
-Alle Daten bleiben auf deinem Handy und in dem Ordner, den du selbst wählst. Es gibt kein Konto und keinen Server. Die App finanziert sich durch Werbung (Google AdMob). Dafür fragt sie in der EU vorher um deine Einwilligung.
+Alle Daten bleiben auf deinem Handy und in dem Ordner, den du selbst wählst. Es gibt kein Konto und keinen Server. Auch das Einlesen von Briefbögen per Foto geschieht nur auf dem Handy: Die Texterkennung ist in der App enthalten, das Bild wird nicht hochgeladen. Die App finanziert sich durch Werbung (Google AdMob). Dafür fragt sie in der EU vorher um deine Einwilligung.
 
 HINWEIS
 Die App ist ein Hilfsmittel und ersetzt keine Steuer- oder Rechtsberatung. Bitte prüfe die Angaben vor dem Versenden.
@@ -81,7 +82,7 @@ Erhobene Daten (nur durch AdMob, werden mit Google geteilt, Zweck: Werbung/Marke
  • App-Aktivität: App-Interaktionen (Anzeige angezeigt oder angetippt)
  • App-Informationen und Leistung: Diagnosedaten
 Nicht erhoben von mir: Name, E-Mail, Adresse, Fotos, Dateien, Kontakte, genauer Standort, Zahlungsdaten.
-Die Rechnungs-, Kunden- und Firmendaten bleiben auf dem Gerät und werden nicht übertragen. Beim Teilen entscheidet der Nutzer selbst, an welche App die Datei geht.
+Die Rechnungs-, Kunden- und Firmendaten bleiben auf dem Gerät und werden nicht übertragen. Fotos oder PDFs zum Einlesen von Briefbögen werden nur auf dem Gerät mit der in der App enthaltenen Texterkennung (Google ML Kit, Text Recognition) verarbeitet, nicht gespeichert und nicht übertragen. Die Suchbegriffe der Katalogsuche verlassen das Gerät nicht (nur die Katalogliste wird von autoknigge.de geladen). Beim Teilen entscheidet der Nutzer selbst, an welche App die Datei geht.
 
 Bitte die Angaben beim Ausfüllen noch einmal mit dem Google-Hinweis zu AdMob-Datenangaben abgleichen.
 

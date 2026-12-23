@@ -332,19 +332,70 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "Keine Verbindung oder keine Kataloge gefunden. Du kannst auch eine Katalogdatei importieren.", Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
-                val names = list.map { it.optString("name") + "\n" + it.optString("beschreibung") }.toTypedArray()
-                AlertDialog.Builder(this).setTitle("Katalog wählen").setItems(names) { _, w ->
-                    val file = list[w].optString("datei")
-                    Thread {
-                        val parsed = fetch(KATALOG_URL + file)?.let { Store.parseCatalog(it) }
-                        runOnUiThread {
-                            if (parsed == null || parsed.second.isEmpty()) Toast.makeText(this, "Download fehlgeschlagen.", Toast.LENGTH_LONG).show()
-                            else { mergeCatalog(parsed.second, parsed.first); catalog() }
-                        }
-                    }.start()
-                }.setNegativeButton("Abbrechen", null).show()
+                showCatalogSearch(list)
             }
         }.start()
+    }
+
+    private fun loadCatalogFile(file: String) {
+        Toast.makeText(this, "Katalog wird geladen …", Toast.LENGTH_SHORT).show()
+        Thread {
+            val parsed = fetch(KATALOG_URL + file)?.let { Store.parseCatalog(it) }
+            runOnUiThread {
+                if (parsed == null || parsed.second.isEmpty()) Toast.makeText(this, "Download fehlgeschlagen.", Toast.LENGTH_LONG).show()
+                else { mergeCatalog(parsed.second, parsed.first); catalog() }
+            }
+        }.start()
+    }
+
+    /** Suchfeld: Gewerbe, Abkürzung oder Stichwort eintippen, die App schlägt bis zu 5 passende Kataloge vor. */
+    private fun showCatalogSearch(list: List<org.json.JSONObject>) {
+        val search = CatalogSearch(list.map {
+            CatalogSearch.Entry(it.optString("name"), it.optString("datei"), it.optString("beschreibung"), it.optString("stichworte"), it.optString("synonyme"))
+        })
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
+        val input = EditText(this).apply {
+            hint = "z. B. Schreiner, KFZ, PV, Frisör …"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setSingleLine(true)
+        }
+        box.addView(input)
+        box.addView(tv("Tippe dein Gewerbe oder mehrere Stichwörter ein. Abkürzungen, andere Bezeichnungen und kleine Tippfehler sind kein Problem.", 12f, DIM), lp(4, 6))
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(results)
+        var dlg: AlertDialog? = null
+        fun pick(file: String) { dlg?.dismiss(); loadCatalogFile(file) }
+        fun fill() {
+            results.removeAllViews()
+            val q = input.text.toString().trim()
+            if (q.isEmpty()) return
+            val hits = search.search(q, 5)
+            if (hits.isEmpty()) {
+                results.addView(tv("Kein passender Katalog gefunden. Versuche ein anderes Wort oder zeige alle Kataloge.", 13f, DIM), lp(6, 6))
+            } else {
+                for (h in hits) {
+                    results.addView(button(h.entry.name + (if (h.entry.description.isNotBlank()) "\n" + h.entry.description else "")) { pick(h.entry.file) }, lp(6))
+                }
+            }
+        }
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { fill() }
+        })
+        input.setOnEditorActionListener { _, _, _ -> fill(); true }
+        val scroll = ScrollView(this).apply { addView(box) }
+        dlg = AlertDialog.Builder(this).setTitle("Katalog suchen").setView(scroll)
+            .setNeutralButton("Alle Kataloge") { _, _ ->
+                val names = list.map { it.optString("name") + "\n" + it.optString("beschreibung") }.toTypedArray()
+                AlertDialog.Builder(this).setTitle("Katalog wählen").setItems(names) { _, w -> loadCatalogFile(list[w].optString("datei")) }
+                    .setNegativeButton("Abbrechen", null).show()
+            }
+            .setNegativeButton("Abbrechen", null).create()
+        dlg?.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dlg?.show()
+        input.requestFocus()
     }
 
     private fun pickVat(done: (Double) -> Unit) {
@@ -509,7 +560,7 @@ class MainActivity : AppCompatActivity() {
             done(Position(it.text, 1.0, it.unit, it.price, it.vat))
         }
         fill()
-        dlg.show()
+        dlg?.show()
     }
 
     private fun nextNumber(credit: Boolean): String {
