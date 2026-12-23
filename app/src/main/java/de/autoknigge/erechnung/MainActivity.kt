@@ -125,10 +125,19 @@ class MainActivity : AppCompatActivity() {
                 if (old.cat != it.cat || (nr.isNotBlank() && old.nr != nr)) { data.catalog[i] = old.copy(cat = it.cat, nr = nr); updated++ } else same++
             } else if (i != null) same++ else fresh.add(it.copy(nr = nr))
         }
+        val firstNew = data.catalog.size
         data.catalog.addAll(fresh)
+        // Die Nummern des Katalogs gelten. Hat ein eigener Eintrag des Nutzers dieselbe Nummer, bekommt er die nächste freie.
+        val catNrs = items.map { it.nr }.filter { it.isNotBlank() && it.all { ch -> ch.isDigit() } }.toHashSet()
+        var renumbered = 0
+        for (i in 0 until firstNew) {
+            if (i in taken) continue
+            if (data.catalog[i].nr in catNrs) { data.catalog[i] = data.catalog[i].copy(nr = ""); renumbered++ }
+        }
         assignNumbers(data.catalog)
         persist()
-        Toast.makeText(this, "$name: ${fresh.size} neue Einträge, $updated aktualisiert, $same schon vorhanden", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "$name: ${fresh.size} neue Einträge, $updated aktualisiert, $same schon vorhanden" +
+            (if (renumbered > 0) ", $renumbered eigene Einträge neu nummeriert" else ""), Toast.LENGTH_LONG).show()
     }
 
     private val xmlPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
