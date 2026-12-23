@@ -21,7 +21,21 @@ class Data(
 )
 
 /** Eintrag im Positionskatalog (Vorlage für eine Rechnungsposition). */
-data class CatItem(val cat: String, val text: String, val unit: String = "C62", val price: Double = 0.0, val vat: Double = 19.0)
+data class CatItem(val cat: String, val text: String, val unit: String = "C62", val price: Double = 0.0, val vat: Double = 19.0, val nr: String = "")
+
+/** Vergibt fehlende Artikelnummern: Gruppennummer-laufende Nummer, z. B. 610-004. Vorhandene Nummern bleiben. */
+fun assignNumbers(list: MutableList<CatItem>) {
+    fun grp(c: CatItem) = c.cat.trim().takeWhile { it.isDigit() }.take(3).padStart(3, '0').ifEmpty { "999" }
+    val max = HashMap<String, Int>()
+    for (c in list) if (c.nr.isNotBlank()) {
+        val g = c.nr.substringBefore('-'); val n = c.nr.substringAfter('-', "").toIntOrNull() ?: continue
+        if (n > (max[g] ?: 0)) max[g] = n
+    }
+    for (i in list.indices) if (list[i].nr.isBlank()) {
+        val g = grp(list[i]); val n = (max[g] ?: 0) + 1; max[g] = n
+        list[i] = list[i].copy(nr = "$g-" + n.toString().padStart(3, '0'))
+    }
+}
 
 object Store {
     private fun file(ctx: Context) = File(ctx.filesDir, "daten.json")
@@ -75,7 +89,7 @@ object Store {
     }.toString()
 
     fun catToJson(l: List<CatItem>) = JSONArray().apply {
-        l.forEach { put(JSONObject().put("kat", it.cat).put("text", it.text).put("einheit", it.unit).put("preis", it.price).put("ust", it.vat)) }
+        l.forEach { put(JSONObject().put("kat", it.cat).put("text", it.text).put("einheit", it.unit).put("preis", it.price).put("ust", it.vat).put("nr", it.nr)) }
     }
 
     fun catFrom(a: JSONArray?): MutableList<CatItem> {
@@ -85,7 +99,7 @@ object Store {
             val o = a.optJSONObject(i) ?: continue
             val t = o.optString("text").trim()
             if (t.isBlank()) continue
-            out += CatItem(o.optString("kat", "910 Sonstiges").ifBlank { "910 Sonstiges" }.trim(), t, o.optString("einheit", "C62").ifBlank { "C62" }, o.optDouble("preis", 0.0).let { if (it.isNaN()) 0.0 else it }, o.optDouble("ust", 19.0).let { if (it.isNaN()) 19.0 else it })
+            out += CatItem(o.optString("kat", "910 Sonstiges").ifBlank { "910 Sonstiges" }.trim(), t, o.optString("einheit", "C62").ifBlank { "C62" }, o.optDouble("preis", 0.0).let { if (it.isNaN()) 0.0 else it }, o.optDouble("ust", 19.0).let { if (it.isNaN()) 19.0 else it }, o.optString("nr").trim())
         }
         return out
     }

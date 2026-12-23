@@ -90,6 +90,7 @@ class MainActivity : AppCompatActivity() {
         val have = data.catalog.map { it.cat + "|" + it.text }.toHashSet()
         val add = items.filter { have.add(it.cat + "|" + it.text) }
         data.catalog.addAll(add)
+        assignNumbers(data.catalog)
         persist()
         Toast.makeText(this, "$name: ${add.size} neue Einträge, ${items.size - add.size} schon vorhanden", Toast.LENGTH_LONG).show()
     }
@@ -114,6 +115,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         data = Store.load(this)
+        assignNumbers(data.catalog)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_screen)
@@ -367,14 +369,14 @@ class MainActivity : AppCompatActivity() {
             }, lp(8))
             col.addView(button("Steuersatz im ganzen Katalog ändern") { changeCatalogVat() }, lp(8))
             col.addView(button("＋ Eigener Eintrag") {
-                editCatItem(CatItem("910 Sonstiges", "")) { n -> if (n != null && n.text.isNotBlank()) { data.catalog.add(n); persist(); catalog() } }
+                editCatItem(CatItem("910 Sonstiges", "")) { n -> if (n != null && n.text.isNotBlank()) { data.catalog.add(n); assignNumbers(data.catalog); persist(); catalog() } }
             }, lp(8))
             if (data.catalog.isNotEmpty()) col.addView(button("Ganzen Katalog löschen") {
                 AlertDialog.Builder(this).setMessage("Alle ${data.catalog.size} Katalogeinträge löschen? Deine Rechnungen bleiben unverändert.")
                     .setPositiveButton("Löschen") { _, _ -> data.catalog.clear(); persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
             }, lp(8))
             col.addView(tv("${data.catalog.size} Einträge", 15f, GOLD, true), lp(16, 4))
-            val q = field(col, "Suchen: Nummer (z. B. 61) oder Anfang (z. B. kup)", "")
+            val q = field(col, "Suchen: Artikelnummer (z. B. 610-001) oder Anfang (z. B. kup)", "")
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(box, lp(6))
             fun fill() {
@@ -388,13 +390,13 @@ class MainActivity : AppCompatActivity() {
                     box.addView(tv(cat, 14f, INK, true), lp(8, 2))
                     for (it in its.take(300)) {
                         val c = card(box, 4)
-                        c.addView(tv(it.text, 14f, INK))
+                        c.addView(tv((if (it.nr.isNotBlank()) it.nr + "   " else "") + it.text, 14f, INK))
                         c.addView(tv((if (it.price == 0.0) "Preis offen" else money(bd(it.price)) + " €") + " · ${unitName(it.unit)} · ${it.vat.toString().removeSuffix(".0")} %", 12f, DIM), lp(2))
                         c.setOnClickListener { _ ->
                             editCatItem(it) { n ->
                                 val i = data.catalog.indexOf(it)
                                 if (i >= 0) { if (n == null) data.catalog.removeAt(i) else data.catalog[i] = n }
-                                persist(); fill()
+                                assignNumbers(data.catalog); persist(); fill()
                             }
                         }
                     }
@@ -426,6 +428,7 @@ class MainActivity : AppCompatActivity() {
         if (groups.isNotEmpty()) box.addView(button("Vorhandene Gruppe wählen") {
             AlertDialog.Builder(this).setItems(groups.toTypedArray()) { _, w -> cat.setText(groups[w]) }.show()
         }, lp(4))
+        val nrF = field(box, "Artikelnummer (leer = automatisch)", it0.nr)
         val d = field(box, "Beschreibung", it0.text)
         val price = field(box, "Einzelpreis netto in €", if (it0.price == 0.0) "" else it0.price.toString().removeSuffix(".0"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         var unit = it0.unit
@@ -442,7 +445,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(vatB, lp(8))
         val b = AlertDialog.Builder(this).setTitle("Katalogeintrag").setView(ScrollView(this).also { it.addView(box) })
             .setPositiveButton("OK") { _, _ ->
-                done(CatItem(cat.text.toString().trim().ifBlank { "910 Sonstiges" }, d.text.toString().trim(), unit, price.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0, vat))
+                done(CatItem(cat.text.toString().trim().ifBlank { "910 Sonstiges" }, d.text.toString().trim(), unit, price.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0, vat, nrF.text.toString().trim()))
             }.setNegativeButton("Abbrechen", null)
         if (it0.text.isNotBlank()) b.setNeutralButton("Löschen") { _, _ -> done(null) }
         b.show()
@@ -456,7 +459,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(6), dp(14), 0) }
-        val q = field(box, "Suchen: Nummer (z. B. 61) oder Anfang (z. B. kup)", "")
+        val q = field(box, "Suchen: Artikelnummer (z. B. 610-001) oder Anfang (z. B. kup)", "")
         val lv = android.widget.ListView(this)
         box.addView(lv, LinearLayout.LayoutParams(MATCH, dp(360)))
         var shown: List<CatItem> = emptyList()
@@ -464,7 +467,7 @@ class MainActivity : AppCompatActivity() {
         fun fill() {
             val f = q.text.toString().trim().lowercase()
             shown = if (f.isBlank()) data.catalog.take(60) else catSearch(f, 100)
-            lv.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, shown.map { it.text + (if (it.price != 0.0) "  –  " + money(bd(it.price)) + " €" else "") })
+            lv.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, shown.map { (if (it.nr.isNotBlank()) it.nr + "  " else "") + it.text + (if (it.price != 0.0) "  –  " + money(bd(it.price)) + " €" else "") })
         }
         q.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) { fill() }
@@ -720,15 +723,17 @@ class MainActivity : AppCompatActivity() {
     private fun catSearch(q: String, max: Int): List<CatItem> {
         val f = q.trim().lowercase()
         if (f.isBlank()) return emptyList()
-        val res = if (f.all { it.isDigit() }) data.catalog.filter { it.cat.startsWith(f) }
-        else {
+        val digits = f.replace("-", "").replace(" ", "")
+        val res = if (digits.isNotEmpty() && digits.all { it.isDigit() }) {
+            data.catalog.filter { it.nr.replace("-", "").startsWith(digits) || it.cat.startsWith(digits) }
+        } else {
             val parts = f.split(Regex("\\s+"))
             data.catalog.filter { c ->
                 val words = (c.text + " " + c.cat).lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
                 parts.all { p -> words.any { w -> w.startsWith(p) } }
             }
         }
-        return res.sortedBy { if (it.text.lowercase().startsWith(f)) 0 else 1 }.take(max)
+        return res.sortedBy { if (it.nr.replace("-", "") == digits) 0 else if (it.text.lowercase().startsWith(f)) 1 else 2 }.take(max)
     }
 
     private fun editPosition(p: Position, done: (Position?) -> Unit) {
@@ -757,8 +762,19 @@ class MainActivity : AppCompatActivity() {
                 sug.removeAllViews()
                 val t = s?.toString()?.trim() ?: ""
                 if (t.length < 3 && !(t.isNotEmpty() && t.all { it.isDigit() })) return
+                val exact = if (t.replace("-", "").length >= 5 && t.replace("-", "").all { it.isDigit() }) data.catalog.filter { it.nr.replace("-", "") == t.replace("-", "") } else emptyList()
+                if (exact.size == 1) {
+                    val c = exact[0]
+                    picking = true
+                    d.setText(c.text); d.setSelection(c.text.length)
+                    picking = false
+                    unit = c.unit; vat = c.vat
+                    unitB.text = "Einheit: ${unitName(unit)}"; vatB.text = "USt-Satz: ${vat.toString().removeSuffix(".0")} %"
+                    if (c.price != 0.0) price.setText(c.price.toString().removeSuffix(".0"))
+                    return
+                }
                 for (c in catSearch(t, 6)) {
-                    sug.addView(tv("${c.text}   ·   ${c.cat.substringBefore(' ')}" + (if (c.price != 0.0) "   ·   " + money(bd(c.price)) + " €" else ""), 14f, GOLD).apply {
+                    sug.addView(tv("${c.nr}   ${c.text}" + (if (c.price != 0.0) "   ·   " + money(bd(c.price)) + " €" else ""), 14f, GOLD).apply {
                         setPadding(dp(8), dp(9), dp(8), dp(9))
                         setOnClickListener {
                             picking = true
@@ -781,7 +797,7 @@ class MainActivity : AppCompatActivity() {
                 val np = Position(d.text.toString().trim(), q.text.toString().replace(',', '.').toDoubleOrNull() ?: 1.0, unit,
                     price.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0, vat)
                 if (data.autoCatalog && np.desc.isNotBlank() && data.catalog.none { it.text.equals(np.desc, true) }) {
-                    data.catalog.add(CatItem("990 Eigene Positionen", np.desc, np.unit, np.price, np.vat)); persist()
+                    data.catalog.add(CatItem("990 Eigene Positionen", np.desc, np.unit, np.price, np.vat)); assignNumbers(data.catalog); persist()
                 }
                 done(np)
             }.setNegativeButton("Abbrechen", null)
