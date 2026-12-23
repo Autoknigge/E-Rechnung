@@ -491,7 +491,7 @@ class MainActivity : AppCompatActivity() {
             }, lp(8))
             col.addView(button("Steuersatz im ganzen Katalog ändern") { changeCatalogVat() }, lp(8))
             col.addView(button("＋ Eigener Eintrag") {
-                editCatItem(CatItem("910 Sonstiges", "")) { n -> if (n != null && n.text.isNotBlank()) { data.catalog.add(n); assignNumbers(data.catalog); persist(); catalog() } }
+                editCatItem(CatItem("950 Eigene Positionen", "")) { n -> if (n != null && n.text.isNotBlank()) { data.catalog.add(n); assignNumbers(data.catalog); persist(); catalog() } }
             }, lp(8))
             if (data.catalog.isNotEmpty()) col.addView(button("Ganzen Katalog löschen") {
                 AlertDialog.Builder(this).setMessage("Alle ${data.catalog.size} Katalogeinträge löschen? Deine Rechnungen bleiben unverändert.")
@@ -568,7 +568,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(vatB, lp(8))
         val b = AlertDialog.Builder(this).setTitle("Katalogeintrag").setView(ScrollView(this).also { it.addView(box) })
             .setPositiveButton("OK") { _, _ ->
-                done(CatItem(cat.text.toString().trim().ifBlank { "910 Sonstiges" }, d.text.toString().trim(), unit, price.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0, vat, nrF.text.toString().trim()))
+                done(CatItem(cat.text.toString().trim().ifBlank { "950 Eigene Positionen" }, d.text.toString().trim(), unit, price.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0, vat, nrF.text.toString().trim()))
             }.setNegativeButton("Abbrechen", null)
         if (it0.text.isNotBlank()) b.setNeutralButton("Löschen") { _, _ -> done(null) }
         b.show()
@@ -984,7 +984,7 @@ class MainActivity : AppCompatActivity() {
                 val np = Position(d.text.toString().trim(), q.text.toString().replace(',', '.').toDoubleOrNull() ?: 1.0, unit,
                     price.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0, vat)
                 if (data.autoCatalog && np.desc.isNotBlank() && data.catalog.none { it.text.equals(np.desc, true) }) {
-                    data.catalog.add(CatItem("990 Eigene Positionen", np.desc, np.unit, np.price, np.vat)); assignNumbers(data.catalog); persist()
+                    data.catalog.add(CatItem("950 Eigene Positionen", np.desc, np.unit, np.price, np.vat)); assignNumbers(data.catalog); persist()
                 }
                 done(np)
             }.setNegativeButton("Abbrechen", null)

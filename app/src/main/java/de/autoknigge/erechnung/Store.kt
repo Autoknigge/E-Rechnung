@@ -28,18 +28,29 @@ class Data(
 data class CatItem(val cat: String, val text: String, val unit: String = "C62", val price: Double = 0.0, val vat: Double = 19.0, val nr: String = "")
 
 /**
- * Vergibt fehlende Artikelnummern (immer dreistellig): die erste freie Nummer ab der Gruppennummer,
- * z. B. Gruppe 540 = 540, 541, 542 …, Gruppe 000 (Arbeit, Personal, Anfahrt) = 001, 002 …
+ * Vergibt fehlende Artikelnummern (immer dreistellig). Eigene Einträge werden vom Ende des Gruppenbereichs
+ * rückwärts nummeriert (z. B. 449, 448 …), die Katalogeinträge zählen vorn aufwärts (401, 402 …).
+ * So kommen sich eigene Einträge und spätere Katalog-Erweiterungen kaum in die Quere.
  */
 fun assignNumbers(list: MutableList<CatItem>) {
     fun code(c: CatItem): Int = c.cat.trim().takeWhile { it.isDigit() }.take(3).toIntOrNull() ?: 900
+    val codes = list.map { code(it) }.distinct().sorted()
+    /** Letzte Nummer des Bereichs: bis zur nächsten Rubrik (volle 25er-Stelle), sonst bis zum Hunderter. */
+    fun end(c: Int): Int {
+        val next = codes.firstOrNull { it > c && it % 25 == 0 }
+        return minOf((next ?: ((c / 100 + 1) * 100)) - 1, 999)
+    }
+    fun fmt(n: Int) = n.toString().padStart(3, '0')
     val used = list.map { it.nr }.filter { it.isNotBlank() && it.all { ch -> ch.isDigit() } }.toHashSet()
     val need = list.indices.filter { list[it].nr.isBlank() || !list[it].nr.all { ch -> ch.isDigit() } }
         .sortedWith(compareBy({ list[it].cat }, { list[it].nr }, { it }))
     for (i in need) {
-        var n = maxOf(code(list[i]), 1)
-        while (n.toString().padStart(3, '0') in used) n++
-        val s = n.toString().padStart(3, '0')
+        val c = code(list[i])
+        var n = end(c)
+        while (n > c && fmt(n) in used) n--
+        if (n <= c) { n = c + 1; while (n <= 999 && fmt(n) in used) n++ }
+        if (n > 999) { n = 1000; while (n.toString() in used) n++ }
+        val s = if (n < 1000) fmt(n) else n.toString()
         used += s; list[i] = list[i].copy(nr = s)
     }
 }
