@@ -70,6 +70,7 @@ class MainActivity : AppCompatActivity() {
                 data = restored
                 Toast.makeText(this, "Daten aus dem Sicherungsordner wiederhergestellt", Toast.LENGTH_LONG).show()
             }
+            if (!Logo.exists(this)) Backup.read(this, uri, Logo.BACKUP_NAME)?.let { Logo.putBytes(this, it) }
             persist()
             current()
         }
@@ -77,6 +78,16 @@ class MainActivity : AppCompatActivity() {
 
     private val xmlPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importPick(uri)
+    }
+
+    private val logoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            if (Logo.save(this, uri)) {
+                Logo.bytes(this)?.let { Backup.write(this, Logo.BACKUP_NAME, "image/jpeg", it) }
+                Toast.makeText(this, "Logo gespeichert", Toast.LENGTH_SHORT).show()
+            } else Toast.makeText(this, "Das Bild konnte nicht gelesen werden.", Toast.LENGTH_LONG).show()
+        }
+        current()
     }
 
     private fun persist() = Store.save(this, data)
@@ -308,6 +319,19 @@ class MainActivity : AppCompatActivity() {
         backStack.add { home() }
         show("Mein Unternehmen", { backStack.removeLastOrNull(); home() }) { col ->
             val read = partyForm(col, data.company, true)
+            col.addView(tv("Firmenlogo (erscheint oben links auf der Rechnung)", 15f, GOLD, true), lp(16))
+            val lb = Logo.load(this)
+            if (lb != null) col.addView(android.widget.ImageView(this).apply {
+                setImageBitmap(lb); adjustViewBounds = true; maxHeight = dp(70)
+                scaleType = android.widget.ImageView.ScaleType.FIT_START; setBackgroundColor(Color.WHITE); setPadding(dp(6), dp(6), dp(6), dp(6))
+            }, LinearLayout.LayoutParams(WRAP, dp(80)).apply { topMargin = dp(6) })
+            col.addView(button(if (lb != null) "Anderes Logo wählen" else "Logo wählen") {
+                data.company = read(); persist()
+                try { logoPicker.launch(arrayOf("image/*")) } catch (e: Exception) {}
+            }, lp(8))
+            if (lb != null) col.addView(button("Logo entfernen") {
+                data.company = read(); persist(); Logo.delete(this); company()
+            }, lp(8))
             col.addView(tv("Rechnungsnummern", 15f, GOLD, true), lp(16))
             val prefix = field(col, "Vorsatz der Rechnungsnummer (z. B. RE-)", data.prefix)
             val days = field(col, "Zahlungsziel in Tagen", data.payDays.toString(), InputType.TYPE_CLASS_NUMBER)
@@ -531,7 +555,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun export(inv: Invoice, profile: Profile?) {
         try {
-            val pdf = PdfRender.render(inv)
+            val pdf = PdfRender.render(inv, Logo.load(this))
             val name: String
             val mime: String
             val bytes: ByteArray

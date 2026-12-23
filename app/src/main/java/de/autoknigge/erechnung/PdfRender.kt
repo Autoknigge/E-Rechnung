@@ -23,7 +23,7 @@ object PdfRender {
     private fun qtyText(v: Double): String =
         if (v == Math.floor(v)) v.toLong().toString() else String.format(java.util.Locale.GERMANY, "%.3f", v).trimEnd('0').trimEnd(',')
 
-    fun render(inv: Invoice): ByteArray {
+    fun render(inv: Invoice, logo: android.graphics.Bitmap? = null): ByteArray {
         val doc = PdfDocument()
         val t = totals(inv)
         val ink = Paint().apply { color = Color.BLACK; textSize = 10f; isAntiAlias = true }
@@ -64,6 +64,12 @@ object PdfRender {
         fun header(cv: Canvas) {
             val s = inv.seller
             val b = inv.buyer
+            if (logo != null && logo.width > 0 && logo.height > 0) {
+                val sc = minOf(190f / logo.width, 48f / logo.height)
+                val lw = logo.width * sc
+                val lh = logo.height * sc
+                cv.drawBitmap(logo, null, android.graphics.RectF(ML, y - 12f, ML + lw, y - 12f + lh), Paint(Paint.FILTER_BITMAP_FLAG))
+            }
             cv.drawText(s.name, MR - bold.measureText(s.name), y, bold)
             cv.drawText("${s.street}, ${s.zip} ${s.city}", MR - ink.measureText("${s.street}, ${s.zip} ${s.city}"), y + 13, ink)
             cv.drawText("${s.street} · ${s.zip} ${s.city}", ML, y + 50, small)
