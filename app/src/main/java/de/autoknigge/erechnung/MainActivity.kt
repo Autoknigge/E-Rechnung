@@ -300,7 +300,7 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: Exception) {}
             }, lp(8))
             col.addView(button("＋ Eigener Eintrag") {
-                editCatItem(CatItem("Eigene", "")) { n -> if (n != null && n.text.isNotBlank()) { data.catalog.add(n); persist(); catalog() } }
+                editCatItem(CatItem("910 Sonstiges", "")) { n -> if (n != null && n.text.isNotBlank()) { data.catalog.add(n); persist(); catalog() } }
             }, lp(8))
             if (data.catalog.isNotEmpty()) col.addView(button("Ganzen Katalog löschen") {
                 AlertDialog.Builder(this).setMessage("Alle ${data.catalog.size} Katalogeinträge löschen? Deine Rechnungen bleiben unverändert.")
@@ -314,8 +314,11 @@ class MainActivity : AppCompatActivity() {
                 box.removeAllViews()
                 val f = q.text.toString().trim().lowercase()
                 val list = data.catalog.filter { f.isBlank() || it.text.lowercase().contains(f) || it.cat.lowercase().contains(f) }
-                for ((cat, its) in list.groupBy { it.cat }) {
-                    box.addView(tv(cat, 15f, GOLD, true), lp(12, 2))
+                var lastMain = ""
+                for ((cat, its) in list.groupBy { it.cat }.toSortedMap()) {
+                    val main = mainGroup(cat)
+                    if (main != lastMain) { lastMain = main; box.addView(tv(main, 17f, GOLD, true), lp(18, 2)) }
+                    box.addView(tv(cat, 14f, INK, true), lp(8, 2))
                     for (it in its.take(300)) {
                         val c = card(box, 4)
                         c.addView(tv(it.text, 14f, INK))
@@ -340,9 +343,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Hauptgruppe aus der Gruppennummer: 1xx = Motor & Inspektion usw. */
+    private fun mainGroup(cat: String): String {
+        val d = cat.trim().firstOrNull()
+        val names = mapOf('0' to "000 Diagnostik & Arbeitszeit", '1' to "100 Motor & Inspektion", '2' to "200 Bremsanlage", '3' to "300 Fahrwerk & Räder",
+            '4' to "400 Elektrik & Klima", '5' to "500 Karosserie & Lack", '6' to "600 Kupplung & Getriebe", '7' to "700 Zubehör",
+            '8' to "800 E-Mobilität & Hybrid", '9' to "900 Sonstiges")
+        return if (d != null && d.isDigit()) names[d] ?: "Weitere" else "Weitere Gruppen"
+    }
+
     private fun editCatItem(it0: CatItem, done: (CatItem?) -> Unit) {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
-        val cat = field(box, "Gruppe", it0.cat)
+        val cat = field(box, "Gruppe (Nummer und Name, z. B. 150 Prüfungen)", it0.cat)
+        val groups = data.catalog.map { g -> g.cat }.distinct().sorted()
+        if (groups.isNotEmpty()) box.addView(button("Vorhandene Gruppe wählen") {
+            AlertDialog.Builder(this).setItems(groups.toTypedArray()) { _, w -> cat.setText(groups[w]) }.show()
+        }, lp(4))
         val d = field(box, "Beschreibung", it0.text)
         val price = field(box, "Einzelpreis netto in €", if (it0.price == 0.0) "" else it0.price.toString().removeSuffix(".0"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         var unit = it0.unit
@@ -360,7 +376,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(vatB, lp(8))
         val b = AlertDialog.Builder(this).setTitle("Katalogeintrag").setView(ScrollView(this).also { it.addView(box) })
             .setPositiveButton("OK") { _, _ ->
-                done(CatItem(cat.text.toString().trim().ifBlank { "Sonstiges" }, d.text.toString().trim(), unit, price.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0, vat))
+                done(CatItem(cat.text.toString().trim().ifBlank { "910 Sonstiges" }, d.text.toString().trim(), unit, price.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0, vat))
             }.setNegativeButton("Abbrechen", null)
         if (it0.text.isNotBlank()) b.setNeutralButton("Löschen") { _, _ -> done(null) }
         b.show()

@@ -83,7 +83,7 @@ object Store {
             val o = a.optJSONObject(i) ?: continue
             val t = o.optString("text").trim()
             if (t.isBlank()) continue
-            out += CatItem(o.optString("kat", "Sonstiges").ifBlank { "Sonstiges" }.trim(), t, o.optString("einheit", "C62").ifBlank { "C62" }, o.optDouble("preis", 0.0).let { if (it.isNaN()) 0.0 else it }, o.optDouble("ust", 19.0).let { if (it.isNaN()) 19.0 else it })
+            out += CatItem(o.optString("kat", "910 Sonstiges").ifBlank { "910 Sonstiges" }.trim(), t, o.optString("einheit", "C62").ifBlank { "C62" }, o.optDouble("preis", 0.0).let { if (it.isNaN()) 0.0 else it }, o.optDouble("ust", 19.0).let { if (it.isNaN()) 19.0 else it })
         }
         return out
     }
