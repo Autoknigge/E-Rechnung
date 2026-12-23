@@ -157,8 +157,8 @@ object PdfRender {
                         com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M)
                 )
                 val size = 96f
-                if (y > 770 - size - 20) cv = newPage()
-                y += 6
+                if (y > 772 - size - 8) cv = newPage()
+                y = 772 - size
                 val cell = size / bits.width
                 val black = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
                 for (xx in 0 until bits.width) for (yy in 0 until bits.height) {
