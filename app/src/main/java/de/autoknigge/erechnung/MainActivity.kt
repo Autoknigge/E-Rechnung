@@ -492,7 +492,10 @@ class MainActivity : AppCompatActivity() {
         val base = "$pre$year-"
         val max = data.invoices.filter { it.credit == credit && it.number.startsWith(base) }
             .mapNotNull { it.number.removePrefix(base).toIntOrNull() }.maxOrNull() ?: 0
-        return base + (max + 1).toString().padStart(3, '0')
+        val used = data.invoices.map { it.number }.toHashSet()
+        val free = data.freeNumbers.filter { it.startsWith(base) && it !in used && it.removePrefix(base).toIntOrNull() != null && it.removePrefix(base).toInt() < max }
+            .minByOrNull { it.removePrefix(base).toInt() }
+        return free ?: (base + (max + 1).toString().padStart(3, '0'))
     }
 
     private fun newInvoice(credit: Boolean): Invoice {
@@ -707,6 +710,7 @@ class MainActivity : AppCompatActivity() {
                 val withDue = if (c.dueDate.isBlank() || c.credit) c.copy(dueDate = plusDays(c.date, data.payDays)) else c
                 val i = data.invoices.indexOfFirst { it.id == withDue.id }
                 if (i >= 0) data.invoices[i] = withDue else data.invoices.add(withDue)
+                data.freeNumbers.remove(withDue.number)
                 persist(); backStack.clear(); viewInvoice(withDue)
             }, lp(18))
         }
@@ -851,8 +855,12 @@ class MainActivity : AppCompatActivity() {
                 if (i >= 0) { data.invoices[i] = inv.copy(paid = !inv.paid); persist(); viewInvoice(data.invoices[i]) }
             }, lp(8))
             col.addView(button("Löschen") {
-                AlertDialog.Builder(this).setMessage(if (inv.exported) "Diese Rechnung wirklich löschen? Es gibt schon eine erzeugte Datei, die vielleicht beim Kunden ist. Die Rechnungsnummer ${inv.number} fehlt dann in deiner Liste. Die Datei im Archiv bleibt erhalten. Besser ist eine Gutschrift (Storno)." else "Diese Rechnung wirklich löschen? Schon erzeugte Dateien im Archiv bleiben erhalten.")
-                    .setPositiveButton("Löschen") { _, _ -> data.invoices.removeAll { it.id == inv.id }; persist(); backStack.clear(); home() }
+                AlertDialog.Builder(this).setMessage(if (inv.exported) "Diese Rechnung wirklich löschen? Es gibt schon eine erzeugte Datei, die vielleicht beim Kunden ist. Die Rechnungsnummer ${inv.number} bleibt dann leer und wird nicht neu vergeben. Die Datei im Archiv bleibt erhalten. Besser ist eine Gutschrift (Storno)." else "Diese Rechnung wirklich löschen? Schon erzeugte Dateien im Archiv bleiben erhalten.")
+                    .setPositiveButton("Löschen") { _, _ ->
+                        data.invoices.removeAll { it.id == inv.id }
+                        if (!inv.exported && inv.number.isNotBlank() && inv.number !in data.freeNumbers) data.freeNumbers.add(inv.number)
+                        persist(); backStack.clear(); home()
+                    }
                     .setNegativeButton("Abbrechen", null).show()
             }, lp(8))
         }
