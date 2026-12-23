@@ -112,6 +112,26 @@ class MainActivity : AppCompatActivity() {
         current()
     }
 
+    // Firmendaten aus Briefbogen / Foto / PDF einlesen (Texterkennung auf dem Gerät)
+    private var scanApply: ((Party) -> Unit)? = null
+    private var scanPhoto: Uri? = null
+    private val scanFilePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) runScan(uri) }
+    private val scanCamera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) scanPhoto?.let { runScan(it) } }
+
+    private fun runScan(uri: Uri) {
+        Toast.makeText(this, "Lese Briefbogen …", Toast.LENGTH_SHORT).show()
+        Scan.readText(this, uri) { text ->
+            if (text.isNullOrBlank()) {
+                Toast.makeText(this, "Es konnte kein Text erkannt werden. Bitte ein schärferes, gut beleuchtetes Foto versuchen.", Toast.LENGTH_LONG).show()
+            } else {
+                val p = LetterParser.parse(text)
+                val n = LetterParser.count(p)
+                if (n == 0) Toast.makeText(this, "Keine Firmendaten gefunden. Bitte die Felder von Hand ausfüllen.", Toast.LENGTH_LONG).show()
+                else { scanApply?.invoke(p); Toast.makeText(this, "$n Angaben eingetragen. Bitte kurz prüfen.", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
     private fun persist() = Store.save(this, data)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -515,6 +535,8 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ Unternehmen und Kunden
 
     private fun partyForm(col: LinearLayout, p: Party, isCompany: Boolean): () -> Party {
+        val scanBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(scanBox)
         val name = field(col, if (isCompany) "Firmenname oder Name" else "Name / Firma des Kunden", p.name)
         val contact = field(col, if (isCompany) "Ansprechpartner (Pflicht für XRechnung)" else "Ansprechpartner (optional)", p.contact)
         val street = field(col, "Straße und Hausnummer", p.street)
@@ -540,6 +562,30 @@ class MainActivity : AppCompatActivity() {
         } else {
             leit = field(col, "Leitweg-ID / Käuferreferenz (bei Behörden Pflicht)", p.leitweg)
         }
+        // Briefbogen / Visitenkarte / Rechnung einlesen und die Felder selbstständig füllen
+        fun put(e: EditText?, v: String) { if (e != null && v.isNotBlank()) e.setText(v) }
+        val applyScan: (Party) -> Unit = { q ->
+            put(name, q.name); put(contact, q.contact); put(street, q.street); put(zip, q.zip); put(city, q.city)
+            if (q.country.isNotBlank() && (q.country != "DE" || country.text.isNullOrBlank())) country.setText(q.country)
+            put(vat, q.vatId); put(tax, q.taxNo); put(phone, q.phone); put(mail, q.email)
+            put(iban, q.iban); put(bic, q.bic); put(bank, q.bank)
+        }
+        scanBox.addView(tv(if (isCompany) "Aus Briefbogen einlesen" else "Aus Briefbogen oder Visitenkarte einlesen", 15f, GOLD, true), lp(4))
+        scanBox.addView(tv("Foto oder PDF genügt. Die Daten werden direkt auf dem Handy erkannt und nicht hochgeladen.", 12f, DIM), lp(2))
+        scanBox.addView(button("📷  Briefbogen fotografieren") {
+            scanApply = applyScan
+            try {
+                val dir = File(cacheDir, "teilen").apply { mkdirs() }
+                val f = File(dir, "scan.jpg")
+                val photoUri = FileProvider.getUriForFile(this, "$packageName.files", f)
+                scanPhoto = photoUri
+                scanCamera.launch(photoUri)
+            } catch (e: Exception) { Toast.makeText(this, "Die Kamera konnte nicht geöffnet werden.", Toast.LENGTH_LONG).show() }
+        }, lp(8))
+        scanBox.addView(button("📄  Foto oder PDF wählen") {
+            scanApply = applyScan
+            try { scanFilePicker.launch(arrayOf("image/*", "application/pdf")) } catch (e: Exception) {}
+        }, lp(8, 6))
         return {
             Party(
                 name = name.text.toString().trim(), contact = contact.text.toString().trim(), street = street.text.toString().trim(),

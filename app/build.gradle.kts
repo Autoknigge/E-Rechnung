@@ -101,4 +101,6 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.gms:play-services-ads:23.6.0")
     implementation("com.google.zxing:core:3.5.3")
+    // Texterkennung für das Einlesen von Briefbögen (läuft auf dem Gerät, Modell ist in der App enthalten)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }

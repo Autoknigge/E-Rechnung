@@ -24,6 +24,7 @@ DAS KANN DIE APP
 • Steuersätze 19 %, 7 % und 0 % sowie frei wählbare Sätze
 • Kleinunternehmer-Regelung (§ 19 UStG) mit passendem Hinweis
 • Firmenlogo auf der Rechnung
+• Firmendaten aus Briefbogen, Visitenkarte oder Rechnung einlesen: Foto oder PDF genügt, die Texterkennung läuft auf dem Handy, bei Absender und Kunde
 • GiroCode (QR-Code) am Seitenende: Der Kunde scannt ihn mit seiner Banking-App, und die Überweisung ist ausgefüllt
 • Positionskatalog mit Artikelnummern: Nummer oder die ersten Buchstaben eintippen, und die Position erscheint mit Einheit, Preis und Steuersatz
 • Kataloge für verschiedene Gewerbe zum Herunterladen, zum Beispiel für die Autowerkstatt. Du kannst alles ändern, eigene Preise eintragen und den Katalog als Datei sichern oder weitergeben
