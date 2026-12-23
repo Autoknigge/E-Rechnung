@@ -542,7 +542,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 Profile.ZUGFERD -> {
                     val xml = buildXml(inv, Profile.ZUGFERD).toByteArray(Charsets.UTF_8)
-                    val emb = PdfEmbed.embed(pdf, xml)
+                    val icc = resources.openRawResource(R.raw.srgb).use { it.readBytes() }
+                    val emb = PdfEmbed.embed(pdf, xml, icc, (if (inv.credit) "Gutschrift " else "Rechnung ") + inv.number)
                     if (emb == null) { Toast.makeText(this, "Das ZUGFeRD-PDF konnte nicht erzeugt werden. Bitte XRechnung (XML) nutzen.", Toast.LENGTH_LONG).show(); return }
                     name = "${safe(inv.number)}_zugferd.pdf"; mime = "application/pdf"; bytes = emb
                 }
