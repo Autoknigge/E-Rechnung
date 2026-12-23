@@ -319,7 +319,7 @@ class MainActivity : AppCompatActivity() {
                     for (it in its.take(300)) {
                         val c = card(box, 4)
                         c.addView(tv(it.text, 14f, INK))
-                        c.addView(tv((if (it.price == 0.0) "Preis offen" else money(it.price) + " €") + " · ${unitName(it.unit)} · ${it.vat.toString().removeSuffix(".0")} %", 12f, DIM), lp(2))
+                        c.addView(tv((if (it.price == 0.0) "Preis offen" else money(bd(it.price)) + " €") + " · ${unitName(it.unit)} · ${it.vat.toString().removeSuffix(".0")} %", 12f, DIM), lp(2))
                         c.setOnClickListener { _ ->
                             editCatItem(it) { n ->
                                 val i = data.catalog.indexOf(it)
@@ -382,7 +382,7 @@ class MainActivity : AppCompatActivity() {
         fun fill() {
             val f = q.text.toString().trim().lowercase()
             shown = if (f.isBlank()) data.catalog.take(60) else data.catalog.filter { it.text.lowercase().contains(f) || it.cat.lowercase().contains(f) }.take(100)
-            lv.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, shown.map { it.text + (if (it.price != 0.0) "  –  " + money(it.price) + " €" else "") })
+            lv.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, shown.map { it.text + (if (it.price != 0.0) "  –  " + money(bd(it.price)) + " €" else "") })
         }
         q.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) { fill() }
