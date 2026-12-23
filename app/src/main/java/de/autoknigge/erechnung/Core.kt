@@ -222,3 +222,16 @@ fun buildXml(inv: Invoice, profile: Profile): String {
     sb.append("</rsm:SupplyChainTradeTransaction>\n</rsm:CrossIndustryInvoice>\n")
     return sb.toString()
 }
+
+/** Inhalt des GiroCodes (EPC-QR-Code, Version 002) für die Überweisung; null, wenn keine Zahlung nötig oder Angaben fehlen. */
+fun epcPayload(inv: Invoice): String? {
+    val iban = inv.seller.iban.replace(" ", "").uppercase()
+    val total = totals(inv).gross
+    if (inv.credit || iban.isBlank() || total.signum() <= 0 || inv.seller.name.isBlank()) return null
+    val name = inv.seller.name.take(70)
+    val purpose = ("Rechnung " + inv.number).take(140)
+    return listOf(
+        "BCD", "002", "1", "SCT", inv.seller.bic.replace(" ", "").uppercase(), name, iban,
+        "EUR" + total.setScale(2, RoundingMode.HALF_UP).toPlainString(), "", "", purpose, ""
+    ).joinToString("\n")
+}
