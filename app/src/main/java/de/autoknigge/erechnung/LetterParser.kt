@@ -108,6 +108,28 @@ object LetterParser {
             if (m != null && m.groupValues[1].count { it.isDigit() } >= 7) { phone = cleanLine(m.groupValues[1]); break }
         }
 
+        // Mobil und Festnetz trennen: Beschriftung (Mobil/Handy) oder Vorwahl 015x/016x/017x
+        fun isMob(n: String): Boolean {
+            var d = n.filter { it.isDigit() || it == '+' }
+            if (d.startsWith("+49")) d = "0" + d.substring(3) else if (d.startsWith("0049")) d = "0" + d.substring(4)
+            return d.startsWith("015") || d.startsWith("016") || d.startsWith("017")
+        }
+        var landline = ""; var mobile = ""
+        for (l in lines) {
+            if (l.contains("fax", true) && !Regex("""(?i)tel|fon|phone|mobil|handy""").containsMatchIn(l)) continue
+            if (iban != null && l.replace(" ", "").contains(iban.first)) continue
+            val found = ArrayList<Pair<String, Boolean>>()
+            for (m in Regex("""(?i)\b(Tel(?:efon)?|Fon|Phone|Mobil|Handy|Mob)\.?\s*(?:[:/])?\s*(\+?[\d(][\d\s()/.\-]{5,22}\d)""").findAll(l)) {
+                val num = cleanLine(m.groupValues[2]); if (num.count { it.isDigit() } >= 6) found.add(num to (m.groupValues[1].lowercase().let { it.startsWith("mob") || it == "handy" } || isMob(num)))
+            }
+            if (found.isEmpty() && !(l.contains('@') && !Regex("""(?i)tel|fon|mobil|handy""").containsMatchIn(l))) {
+                for (m in PHONE_PLAIN.findAll(l)) { val num = cleanLine(m.groupValues[1]); if (num.count { it.isDigit() } >= 7) found.add(num to isMob(num)) }
+            }
+            for ((num, mob) in found) { if (mob) { if (mobile.isBlank()) mobile = num } else if (landline.isBlank()) landline = num }
+        }
+        if (landline.isNotBlank()) phone = landline
+        else if (phone.isNotBlank() && isMob(phone)) { if (mobile.isBlank()) mobile = phone; phone = "" }
+
         // Anschrift: Zeile mit PLZ + Ort suchen (nicht in Bank-, Steuer- oder Telefonzeilen)
         var street = ""; var zip = ""; var city = ""; var country = "DE"
         var addrLine = -1
@@ -186,11 +208,11 @@ object LetterParser {
 
         return Party(
             name = name, contact = contact, street = street, zip = zip, city = city, country = country,
-            vatId = vat, taxNo = taxNo, email = email, phone = phone,
+            vatId = vat, taxNo = taxNo, email = email, phone = phone, mobile = mobile,
             iban = iban?.first ?: "", bic = bic, bank = bank
         )
     }
 
     /** Anzahl der erkannten Felder (für die Rückmeldung an den Nutzer). */
-    fun count(p: Party): Int = listOf(p.name, p.contact, p.street, p.zip, p.city, p.vatId, p.taxNo, p.email, p.phone, p.iban, p.bic, p.bank).count { it.isNotBlank() }
+    fun count(p: Party): Int = listOf(p.name, p.contact, p.street, p.zip, p.city, p.vatId, p.taxNo, p.email, p.phone, p.mobile, p.iban, p.bic, p.bank).count { it.isNotBlank() }
 }

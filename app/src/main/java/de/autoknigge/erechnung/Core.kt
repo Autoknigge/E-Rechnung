@@ -16,6 +16,7 @@ data class Party(
     val taxNo: String = "",
     val email: String = "",
     val phone: String = "",
+    val mobile: String = "",
     val iban: String = "",
     val bic: String = "",
     val bank: String = "",
@@ -195,7 +196,7 @@ fun problems(inv: Invoice): List<String> {
     if (!inv.offer && !isSmallCashSale(inv)) {
         if (s.vatId.isBlank() && s.taxNo.isBlank()) out += "Absender: Steuernummer oder USt-IdNr. fehlt"
         if (s.email.isBlank()) out += "Absender: E-Mail fehlt"
-        if (s.phone.isBlank()) out += "Absender: Telefon fehlt"
+        if (s.phone.isBlank() && s.mobile.isBlank()) out += "Absender: Telefon fehlt"
         if (s.iban.isBlank() && (inv.payMethod == "transfer" || inv.credit)) out += "Absender: IBAN fehlt"
     }
     if (!isSmallCashSale(inv) && (b.name.isBlank() || b.street.isBlank() || b.zip.isBlank() || b.city.isBlank())) out += "Kunde: Name und Anschrift fehlen" +
@@ -272,7 +273,7 @@ fun buildXml(inv: Invoice, profile: Profile): String {
     if (s.vatId.isBlank() && s.taxNo.isNotBlank()) sb.append("<ram:ID>${esc(s.taxNo)}</ram:ID>")
     sb.append("<ram:Name>${esc(s.name)}</ram:Name>")
     sb.append("<ram:DefinedTradeContact><ram:PersonName>${esc(s.contact.ifBlank { s.name })}</ram:PersonName>")
-    sb.append("<ram:TelephoneUniversalCommunication><ram:CompleteNumber>${esc(s.phone)}</ram:CompleteNumber></ram:TelephoneUniversalCommunication>")
+    sb.append("<ram:TelephoneUniversalCommunication><ram:CompleteNumber>${esc(s.phone.ifBlank { s.mobile })}</ram:CompleteNumber></ram:TelephoneUniversalCommunication>")
     sb.append("<ram:EmailURIUniversalCommunication><ram:URIID>${esc(s.email)}</ram:URIID></ram:EmailURIUniversalCommunication></ram:DefinedTradeContact>")
     addr(s, sb)
     sb.append("<ram:URIUniversalCommunication><ram:URIID schemeID=\"EM\">${esc(s.email)}</ram:URIID></ram:URIUniversalCommunication>")

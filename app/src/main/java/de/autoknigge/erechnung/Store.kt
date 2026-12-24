@@ -69,14 +69,14 @@ object Store {
 
     fun partyToJson(p: Party) = JSONObject().apply {
         put("name", p.name); put("contact", p.contact); put("street", p.street); put("zip", p.zip); put("city", p.city)
-        put("country", p.country); put("vatId", p.vatId); put("taxNo", p.taxNo); put("email", p.email); put("phone", p.phone)
+        put("country", p.country); put("vatId", p.vatId); put("taxNo", p.taxNo); put("email", p.email); put("phone", p.phone); put("mobile", p.mobile)
         put("iban", p.iban); put("bic", p.bic); put("bank", p.bank); put("leitweg", p.leitweg); put("kind", p.kind); put("payMethods", JSONArray().apply { p.payMethods.forEach { m -> put(m) } })
     }
 
     fun partyFrom(o: JSONObject) = Party(
         name = o.optString("name"), contact = o.optString("contact"), street = o.optString("street"), zip = o.optString("zip"),
         city = o.optString("city"), country = o.optString("country", "DE").ifBlank { "DE" }, vatId = o.optString("vatId"),
-        taxNo = o.optString("taxNo"), email = o.optString("email"), phone = o.optString("phone"), iban = o.optString("iban"),
+        taxNo = o.optString("taxNo"), email = o.optString("email"), phone = o.optString("phone"), mobile = o.optString("mobile"), iban = o.optString("iban"),
         bic = o.optString("bic"), bank = o.optString("bank"), leitweg = o.optString("leitweg"), kind = o.optString("kind"),
         payMethods = (o.optJSONArray("payMethods") ?: JSONArray()).let { a -> (0 until a.length()).map { k -> a.optString(k) } }
     )

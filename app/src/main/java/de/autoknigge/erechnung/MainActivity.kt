@@ -1038,15 +1038,15 @@ class MainActivity : AppCompatActivity() {
             col.addView(pmB, lp(8))
         }
         var tax: EditText? = null
-        var phone: EditText? = null
         var iban: EditText? = null
         var bic: EditText? = null
         var bank: EditText? = null
         var leit: EditText? = null
         if (isCompany) {
             tax = field(col, "Steuernummer (wenn keine USt-IdNr.)", p.taxNo)
-            phone = field(col, "Telefon", p.phone, InputType.TYPE_CLASS_PHONE)
         }
+        val phone = field(col, "Telefon Festnetz", p.phone, InputType.TYPE_CLASS_PHONE)
+        val mobile = field(col, "Mobil", p.mobile, InputType.TYPE_CLASS_PHONE)
         val mail = field(col, "E-Mail", p.email, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         if (isCompany) {
             iban = field(col, "IBAN", p.iban, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
@@ -1060,7 +1060,7 @@ class MainActivity : AppCompatActivity() {
         val applyScan: (Party) -> Unit = { q ->
             put(name, q.name); put(contact, q.contact); put(street, q.street); put(zip, q.zip); put(city, q.city)
             if (q.country.isNotBlank() && (q.country != "DE" || country.text.isNullOrBlank())) country.setText(q.country)
-            put(vat, q.vatId); put(tax, q.taxNo); put(phone, q.phone); put(mail, q.email)
+            put(vat, q.vatId); put(tax, q.taxNo); put(phone, q.phone); put(mobile, q.mobile); put(mail, q.email)
             put(iban, q.iban); put(bic, q.bic); put(bank, q.bank)
         }
         scanBox.addView(tv(if (isCompany) "Aus Briefbogen einlesen" else "Aus Briefbogen oder Visitenkarte einlesen", 15f, GOLD, true), lp(4))
@@ -1084,7 +1084,7 @@ class MainActivity : AppCompatActivity() {
                 name = name.text.toString().trim(), contact = contact.text.toString().trim(), street = street.text.toString().trim(),
                 zip = zip.text.toString().trim(), city = city.text.toString().trim(), country = country.text.toString().trim().ifBlank { "DE" },
                 vatId = vat.text.toString().replace(" ", "").trim(), taxNo = tax?.text?.toString()?.trim() ?: "",
-                email = mail.text.toString().trim(), phone = phone?.text?.toString()?.trim() ?: "",
+                email = mail.text.toString().trim(), phone = phone.text.toString().trim(), mobile = mobile.text.toString().trim(),
                 iban = iban?.text?.toString()?.replace(" ", "")?.trim() ?: "", bic = bic?.text?.toString()?.trim() ?: "",
                 bank = bank?.text?.toString()?.trim() ?: "", leitweg = leit?.text?.toString()?.trim() ?: "", kind = kind, payMethods = pms
             )

@@ -130,7 +130,7 @@ object PdfRender {
                 cv.drawText("dann sind IBAN, Betrag und Verwendungszweck ausgefüllt.", ML + size + 12, top + 47, ink)
             } catch (e: Exception) {}
         }
-        val l1 = listOf(s.name, "${s.street}, ${s.zip} ${s.city}", s.email, s.phone).filter { it.isNotBlank() }.joinToString("  ·  ")
+        val l1 = listOf(s.name, "${s.street}, ${s.zip} ${s.city}", s.email, s.phone, s.mobile).filter { it.isNotBlank() }.joinToString("  ·  ")
         val l2 = listOf(
             if (s.vatId.isNotBlank()) "USt-IdNr. ${s.vatId}" else "", if (s.taxNo.isNotBlank()) "Steuernr. ${s.taxNo}" else "",
             if (s.iban.isNotBlank()) "IBAN ${s.iban}" else "", if (s.bic.isNotBlank()) "BIC ${s.bic}" else "", s.bank
@@ -163,7 +163,7 @@ object PdfRender {
 
         fun footer(cv: Canvas) {
             val s = inv.seller
-            val l1 = listOf(s.name, "${s.street}, ${s.zip} ${s.city}", s.email, s.phone).filter { it.isNotBlank() }.joinToString("  ·  ")
+            val l1 = listOf(s.name, "${s.street}, ${s.zip} ${s.city}", s.email, s.phone, s.mobile).filter { it.isNotBlank() }.joinToString("  ·  ")
             val l2 = listOf(
                 if (s.vatId.isNotBlank()) "USt-IdNr. ${s.vatId}" else "", if (s.taxNo.isNotBlank()) "Steuernr. ${s.taxNo}" else "",
                 if (s.iban.isNotBlank()) "IBAN ${s.iban}" else "", if (s.bic.isNotBlank()) "BIC ${s.bic}" else "", s.bank
