@@ -318,6 +318,14 @@ class MainActivity : AppCompatActivity() {
     private var pendingBackup = false
     private var locked = false
     private var lastPause = 0L
+    private val syncHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val syncTick = object : Runnable {
+        override fun run() {
+            // nur auf dem Startbildschirm, nie mitten in einer Eingabe
+            if (!locked && backStack.isEmpty() && Backup.tree(this@MainActivity) != null && folderSync() > 0) current()
+            syncHandler.postDelayed(this, 30_000)
+        }
+    }
 
     /** Sperrbildschirm: Fingerabdruck/Gerätesperre oder eigenes App-Passwort. */
     private fun showLock(then: () -> Unit) {
@@ -346,7 +354,7 @@ class MainActivity : AppCompatActivity() {
         if (intent.getBooleanExtra("sicherung", false)) { intent.removeExtra("sicherung"); if (locked) pendingBackup = true else sendBackup() }
     }
 
-    override fun onPause() { if (!locked) lastPause = System.currentTimeMillis(); if (::adManager.isInitialized) adManager.pause(); super.onPause() }
+    override fun onPause() { syncHandler.removeCallbacks(syncTick); if (!locked) lastPause = System.currentTimeMillis(); if (::adManager.isInitialized) adManager.pause(); super.onPause() }
     /**
      * Gleicht die Daten mit E-Rechnung-Daten.json im Sicherungsordner ab (z. B. vom PC über Syncthing oder eine Cloud):
      * pro Beleg/Kunde gewinnt die neuere Änderung, Löschungen werden übernommen. Liefert die Zahl der übernommenen Änderungen (-1 = kein Ordner).
@@ -368,6 +376,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (!locked && backStack.isEmpty() && Backup.tree(this) != null && folderSync() > 0) current()
+        syncHandler.removeCallbacks(syncTick); syncHandler.postDelayed(syncTick, 30_000)
         if (::adManager.isInitialized) adManager.resume()
         if (!locked && lastPause > 0 && System.currentTimeMillis() - lastPause > 120_000 && AppLock.mode(this) != "none") {
             val back = current
