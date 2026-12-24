@@ -70,6 +70,8 @@ object VehicleParser {
                     if (m.range.first == 0) score += 1
                     if (variant == 1) score += if (m.range.first == 0 && Regex("""^[A-ZÄÖÜ]{1,3}$""").matches(norm(lines[i]))) 4 else -1
                     if (a1 in CODES) score += 5
+                    val rel = i.toDouble() / lines.size.coerceAtLeast(1)
+                    if (near > 3) { if (i < 3) score -= 3 else if (rel in 0.2..0.7) score += 2 }
                     offer("$a1-$b1 $n1$e1", score)
                 }
                 // führendes "D" (Länderkennzeichen) abtrennen: "D B XY 123"
