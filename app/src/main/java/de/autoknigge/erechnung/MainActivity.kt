@@ -71,7 +71,7 @@ class MainActivity : AppCompatActivity() {
             val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
             if (bytes != null) {
                 val mime = contentResolver.getType(uri) ?: "application/octet-stream"
-                val ext = if (mime.contains("pdf")) "pdf" else if (mime.contains("png")) "png" else "jpg"
+                val ext = if (mime.contains("pdf") || (bytes.size > 4 && String(bytes, 0, 4, Charsets.ISO_8859_1) == "%PDF")) "pdf" else if (mime.contains("png")) "png" else "jpg"
                 val name = "${safe(inv.number)}_unterschrieben.$ext"
                 File(Store.archiveDir(this), name).writeBytes(bytes)
                 Backup.write(this, name, mime, bytes)
@@ -1077,7 +1077,7 @@ class MainActivity : AppCompatActivity() {
         }, lp(8))
         scanBox.addView(button("📄  Foto oder PDF wählen") {
             scanApply = applyScan
-            try { scanFilePicker.launch(arrayOf("image/*", "application/pdf")) } catch (e: Exception) {}
+            try { scanFilePicker.launch(arrayOf("*/*")) } catch (e: Exception) {}
         }, lp(8, 6))
         return {
             Party(
@@ -1626,7 +1626,7 @@ class MainActivity : AppCompatActivity() {
                     }, t[0].toInt(), t[1].toInt() - 1, t[2].toInt()).show()
                 }, lp(8))
                 col.addView(button("Scan oder Foto des unterschriebenen Angebots ablegen") {
-                    signedFor = inv.id; try { signedPicker.launch(arrayOf("image/*", "application/pdf")) } catch (e: Exception) {}
+                    signedFor = inv.id; try { signedPicker.launch(arrayOf("*/*")) } catch (e: Exception) {}
                 }, lp(8))
                 if (inv.custSig.isNotBlank() || inv.custSigDate.isNotBlank()) col.addView(button("Annahme zurücksetzen") {
                     val i = data.invoices.indexOfFirst { it.id == inv.id }

@@ -22,9 +22,14 @@ object Scan {
     /** Lädt ein Foto oder die ersten Seiten eines PDFs als Bilder. */
     private fun bitmaps(ctx: Context, uri: Uri): List<Bitmap> {
         val type = ctx.contentResolver.getType(uri) ?: ""
-        val isPdf = type.contains("pdf", true) || uri.toString().endsWith(".pdf", true)
+        val isPdf = type.contains("pdf", true) || uri.toString().endsWith(".pdf", true) || looksLikePdf(ctx, uri)
         return if (isPdf) pdfPages(ctx, uri) else listOfNotNull(photo(ctx, uri))
     }
+
+    /** Manche Handys melden für PDFs aus Messengern/Downloads einen falschen Typ; der Dateianfang "%PDF" entscheidet. */
+    private fun looksLikePdf(ctx: Context, uri: Uri): Boolean = try {
+        ctx.contentResolver.openInputStream(uri)?.use { val b = ByteArray(4); it.read(b) == 4 && String(b, Charsets.ISO_8859_1) == "%PDF" } ?: false
+    } catch (e: Throwable) { false }
 
     private fun photo(ctx: Context, uri: Uri): Bitmap? = try {
         val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
