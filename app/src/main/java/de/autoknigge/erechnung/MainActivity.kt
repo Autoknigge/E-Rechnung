@@ -280,6 +280,7 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         data = Store.load(this)
         assignNumbers(data.catalog)
+        folderSync()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_screen)
@@ -346,8 +347,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() { if (!locked) lastPause = System.currentTimeMillis(); if (::adManager.isInitialized) adManager.pause(); super.onPause() }
+    /**
+     * Gleicht die Daten mit E-Rechnung-Daten.json im Sicherungsordner ab (z. B. vom PC über Syncthing oder eine Cloud):
+     * pro Beleg/Kunde gewinnt die neuere Änderung, Löschungen werden übernommen. Liefert die Zahl der übernommenen Änderungen (-1 = kein Ordner).
+     */
+    private fun folderSync(): Int {
+        val tree = Backup.tree(this) ?: return -1
+        return try {
+            val bytes = Backup.read(this, tree, "E-Rechnung-Daten.json") ?: return 0
+            val inc = org.json.JSONObject(String(bytes, Charsets.UTF_8))
+            val (merged, st) = Sync.merge(Store.toJsonObject(data), inc)
+            if (st.changes() == 0) return 0
+            val nd = Store.fromJson(merged.toString()) ?: return 0
+            data = nd; assignNumbers(data.catalog); persist()
+            Toast.makeText(this, "Abgleich: ${st.added} neu, ${st.updated} aktualisiert, ${st.removed} gelöscht", Toast.LENGTH_LONG).show()
+            st.changes()
+        } catch (e: Exception) { 0 }
+    }
+
     override fun onResume() {
         super.onResume()
+        if (!locked && backStack.isEmpty() && Backup.tree(this) != null && folderSync() > 0) current()
         if (::adManager.isInitialized) adManager.resume()
         if (!locked && lastPause > 0 && System.currentTimeMillis() - lastPause > 120_000 && AppLock.mode(this) != "none") {
             val back = current
@@ -2354,6 +2374,7 @@ class MainActivity : AppCompatActivity() {
             val c = card(col, 14)
             val tree = Backup.tree(this)
             c.addView(tv(if (tree != null) "Sicherungsordner ist eingerichtet. Alle Daten und erzeugten Dateien werden dort mitgesichert." else "Noch kein Sicherungsordner gewählt.", 14f, if (tree != null) GOOD else BAD))
+            if (tree != null) c.addView(button("Jetzt mit dem Ordner abgleichen", false) { val n = folderSync(); Toast.makeText(this, if (n == 0) "Alles schon auf dem gleichen Stand." else if (n < 0) "Kein Sicherungsordner." else "Abgeglichen.", Toast.LENGTH_SHORT).show(); if (n > 0) current() }, lp(8))
             c.addView(button(if (tree != null) "Ordner ändern oder wiederherstellen" else "Sicherungsordner wählen", true) { try { folderPicker.launch(null) } catch (e: Exception) {} }, lp(10))
             col.addView(tv("Erzeugte Dateien (unverändert aufbewahrt)", 16f, GOLD, true), lp(18, 4))
             val files = Store.archiveDir(this).listFiles()?.sortedByDescending { it.lastModified() } ?: emptyList()

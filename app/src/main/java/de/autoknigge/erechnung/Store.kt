@@ -35,7 +35,10 @@ class Data(
     var vehicleMode: Boolean = false,
     /** Welche Bezugsobjekt-Arten dieses Unternehmen erfasst (Objekte.types ids) */
     var objTypes: MutableList<String> = mutableListOf(),
-    var objTypesInit: Boolean = false
+    var objTypesInit: Boolean = false,
+    /** Abgleich mit dem PC: Änderungszeiten/Löschungen und die (nur in der Webversion gepflegten) Eingangsrechnungen bleiben erhalten */
+    var sync: JSONObject = JSONObject(),
+    var expenses: JSONArray = JSONArray()
 )
 
 /** Eintrag im Positionskatalog (Vorlage für eine Rechnungsposition). */
@@ -136,13 +139,18 @@ object Store {
         )
     }
 
-    fun toJson(d: Data): String = JSONObject().apply {
+    fun toJson(d: Data): String = toJsonObject(d).toString()
+
+    fun toJsonObject(d: Data): JSONObject = JSONObject().apply {
         put("company", partyToJson(d.company))
         put("customers", JSONArray().apply { d.customers.forEach { put(partyToJson(it)) } })
         put("invoices", JSONArray().apply { d.invoices.forEach { put(invToJson(it)) } })
         put("vehicleMode", d.vehicleMode); put("objTypes", JSONArray().apply { d.objTypes.forEach { put(it) } }); put("objTypesInit", d.objTypesInit); put("prefix", d.prefix); put("kleinunternehmer", d.kleinunternehmer); put("payDays", d.payDays)
         put("catalog", catToJson(d.catalog)); put("defaultVat", d.defaultVat); put("autoCatalog", d.autoCatalog); put("catalogName", d.catalogName); put("signature", d.signature); put("skontoPct", d.skontoPct); put("skontoDays", d.skontoDays); put("payMethod", d.payMethod); put("payMethods", JSONArray().apply { d.payMethods.forEach { m -> put(m) } }); put("freeNumbers", JSONArray().apply { d.freeNumbers.forEach { put(it) } })
-    }.toString()
+        if (d.expenses.length() > 0) put("expenses", d.expenses)
+        Sync.stamp(this, System.currentTimeMillis()) { d.sync }
+        d.sync = optJSONObject("sync") ?: JSONObject()
+    }
 
     fun catToJson(l: List<CatItem>) = JSONArray().apply {
         l.forEach { put(JSONObject().put("kat", it.cat).put("text", it.text).put("einheit", it.unit).put("preis", it.price).put("ust", it.vat).put("nr", it.nr)) }
@@ -191,7 +199,8 @@ object Store {
             vehicleMode = o.optBoolean("vehicleMode", false) || (!o.optBoolean("objTypesInit", false) && Regex("(?i)kfz|autolack|karosserie|fahrzeugbau|reifen").containsMatchIn(o.optString("catalogName", ""))),
             objTypes = (o.optJSONArray("objTypes") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) }.toMutableList() },
             objTypesInit = o.optBoolean("objTypesInit", false),
-            freeNumbers = (o.optJSONArray("freeNumbers") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) }.toMutableList() }
+            freeNumbers = (o.optJSONArray("freeNumbers") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) }.toMutableList() },
+            sync = o.optJSONObject("sync") ?: JSONObject(), expenses = o.optJSONArray("expenses") ?: JSONArray()
         )
     } catch (e: Exception) { null }
 
