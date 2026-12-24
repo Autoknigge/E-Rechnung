@@ -108,7 +108,7 @@ object Store {
         })
         put("note", i.note); put("kleinunternehmer", i.kleinunternehmer); put("buyerRef", i.buyerRef); put("orderRef", i.orderRef); put("plate", i.plate); put("fin", i.fin); put("vehMake", i.vehMake); put("vehEz", i.vehEz); put("huDate", i.huDate); put("objs", objsToJson(i.objs)); put("hsn", i.hsn); put("tsn", i.tsn); put("propertyAddr", i.propertyAddr)
         put("paid", i.paid); put("credit", i.credit); put("refNumber", i.refNumber); put("exported", i.exported)
-        put("offer", i.offer); put("offerRef", i.offerRef); put("convertedTo", i.convertedTo)
+        put("offer", i.offer); put("receipt", i.receipt); put("offerRef", i.offerRef); put("convertedTo", i.convertedTo)
         put("discountPct", i.discountPct); put("skontoPct", i.skontoPct); put("skontoDays", i.skontoDays)
         put("payments", JSONArray().apply { i.payments.forEach { p -> put(JSONObject().put("date", p.date).put("amount", p.amount).put("discount", p.discount)) } })
         put("payMethod", i.payMethod); put("cashSale", i.cashSale); put("reminders", JSONArray().apply { i.reminders.forEach { r -> put(r) } }); put("sign", i.sign); put("custSig", i.custSig); put("custSigDate", i.custSigDate)
@@ -126,7 +126,7 @@ object Store {
             buyer = partyFrom(o.optJSONObject("buyer") ?: JSONObject()), positions = pos, note = o.optString("note"),
             kleinunternehmer = o.optBoolean("kleinunternehmer"), buyerRef = o.optString("buyerRef"), orderRef = o.optString("orderRef"), plate = o.optString("plate"), fin = o.optString("fin"), vehMake = o.optString("vehMake"), vehEz = o.optString("vehEz"), huDate = o.optString("huDate"), objs = objsFrom(o.optJSONArray("objs")), hsn = o.optString("hsn"), tsn = o.optString("tsn"), propertyAddr = o.optString("propertyAddr"),
             paid = o.optBoolean("paid"), credit = o.optBoolean("credit"), refNumber = o.optString("refNumber"), exported = o.optBoolean("exported"),
-            offer = o.optBoolean("offer"), offerRef = o.optString("offerRef"), convertedTo = o.optString("convertedTo"),
+            offer = o.optBoolean("offer"), receipt = o.optBoolean("receipt"), offerRef = o.optString("offerRef"), convertedTo = o.optString("convertedTo"),
             discountPct = o.optDouble("discountPct", 0.0), skontoPct = o.optDouble("skontoPct", 0.0), skontoDays = o.optInt("skontoDays", 0),
             payments = (o.optJSONArray("payments") ?: JSONArray()).let { a -> (0 until a.length()).map { k -> a.getJSONObject(k).let { p -> Payment(p.optString("date"), p.optDouble("amount", 0.0), p.optDouble("discount", 0.0)) } } },
             sign = o.optBoolean("sign"), custSig = o.optString("custSig"), custSigDate = o.optString("custSigDate"),

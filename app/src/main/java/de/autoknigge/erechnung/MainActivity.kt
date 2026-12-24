@@ -484,11 +484,16 @@ class MainActivity : AppCompatActivity() {
                 c.addView(button("Mein Unternehmen", true) { company() }, lp(10))
             }
             col.addView(button("＋ Neue Rechnung", true) { editInvoice(newInvoice(false), true) }, lp(10))
-            col.addView(button("＋ Sofortverkauf (ohne Kundenangabe)") { editInvoice(newInvoice(false, false, true), true) }, lp(8))
+            col.addView(button("＋ Sofortverkauf (Quittung oder Rechnung)") {
+                AlertDialog.Builder(this).setTitle("Wer kauft?")
+                    .setItems(arrayOf("Privatperson: Quittung (keine Kundendaten nötig)", "Unternehmer: Rechnung (mit Name und Anschrift)")) { _, w ->
+                        if (w == 0) editInvoice(newInvoice(false, false, true, true), true) else editInvoice(newInvoice(false, false, true), true)
+                    }.show()
+            }, lp(8))
             col.addView(button("＋ Neues Angebot") { editInvoice(newInvoice(false, true), true) }, lp(8))
             col.addView(button("＋ Neue Gutschrift") { editInvoice(newInvoice(true), true) }, lp(8))
             val td = today()
-            val receivable = data.invoices.filter { !it.credit && !it.offer && (it.exported || it.payments.isNotEmpty()) && payState(it) < 2 }
+            val receivable = data.invoices.filter { !it.credit && !it.offer && !it.receipt && (it.exported || it.payments.isNotEmpty()) && payState(it) < 2 }
             if (receivable.isNotEmpty()) {
                 val over = receivable.filter { it.dueDate.isNotBlank() && it.dueDate < td }
                 val sumOpen = receivable.fold(BigDecimal.ZERO) { a, i -> a.add(openAmount(i)) }
@@ -964,11 +969,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun nextNumber(credit: Boolean, offer: Boolean = false): String {
+    private fun nextNumber(credit: Boolean, offer: Boolean = false, receipt: Boolean = false): String {
         val year = today().substring(0, 4)
-        val pre = if (offer) "AN-" else if (credit) "GS-" else data.prefix
+        val pre = if (receipt) "QU-" else if (offer) "AN-" else if (credit) "GS-" else data.prefix
         val base = "$pre$year-"
-        val max = data.invoices.filter { it.credit == credit && it.offer == offer && it.number.startsWith(base) }
+        val max = data.invoices.filter { it.credit == credit && it.offer == offer && it.receipt == receipt && it.number.startsWith(base) }
             .mapNotNull { it.number.removePrefix(base).toIntOrNull() }.maxOrNull() ?: 0
         val used = data.invoices.map { it.number }.toHashSet()
         val free = data.freeNumbers.filter { it.startsWith(base) && it !in used && it.removePrefix(base).toIntOrNull() != null && it.removePrefix(base).toInt() < max }
@@ -976,13 +981,13 @@ class MainActivity : AppCompatActivity() {
         return free ?: (base + (max + 1).toString().padStart(3, '0'))
     }
 
-    private fun newInvoice(credit: Boolean, offer: Boolean = false, cashSale: Boolean = false): Invoice {
+    private fun newInvoice(credit: Boolean, offer: Boolean = false, cashSale: Boolean = false, receipt: Boolean = false): Invoice {
         val d = today()
         return Invoice(
-            cashSale = cashSale, buyer = if (cashSale) Party(name = "Barverkauf") else Party(),
-            number = nextNumber(credit, offer), date = d, serviceDate = d, dueDate = plusDays(d, if (offer) 30 else data.payDays),
+            cashSale = cashSale || receipt, buyer = if (cashSale || receipt) Party(name = "Barverkauf") else Party(),
+            number = nextNumber(credit, offer, receipt), receipt = receipt, date = d, serviceDate = d, dueDate = plusDays(d, if (offer) 30 else data.payDays),
             seller = data.company, kleinunternehmer = data.kleinunternehmer, credit = credit, offer = offer,
-            payMethod = if (cashSale) "cash" else data.payMethod,
+            payMethod = if (cashSale || receipt) "cash" else data.payMethod,
             skontoPct = if (credit) 0.0 else data.skontoPct, skontoDays = if (credit || data.skontoPct <= 0.0) 0 else data.skontoDays,
             sign = offer && data.signature.isNotBlank()
         )
@@ -1459,9 +1464,9 @@ class MainActivity : AppCompatActivity() {
             val cl = tv(if (noBuyer) "Verkauf ohne Kundenangabe (tippen, um einen Kunden zu wählen)" else if (inv.buyer.name.isBlank()) "Kunde wählen …" else inv.buyer.name + "\n" + inv.buyer.street + ", " + inv.buyer.zip + " " + inv.buyer.city, if (noBuyer) 14f else 16f, if (inv.buyer.name.isBlank()) GOLD else INK, true)
             if (inv.cashSale) cc.addView(tv("Gilt für Barzahlung, Karte, PayPal, Sofortüberweisung und mehr (Zahlart unten wählen). Bis $SMALL_AMOUNT € brutto brauchst du keine Käuferangaben (Kleinbetragsrechnung), die Rechnung gibt es dann nur als PDF. Darüber sind Name und Anschrift des Kunden Pflicht.", 12f, DIM), lp(2))
             cc.addView(cl, lp(4))
-            val numberE = field(col, if (inv.offer) "Angebotsnummer" else if (inv.credit) "Gutschrift-Nr." else "Rechnungsnummer", inv.number)
+            val numberE = field(col, if (inv.receipt) "Quittungsnummer" else if (inv.offer) "Angebotsnummer" else if (inv.credit) "Gutschrift-Nr." else "Rechnungsnummer", inv.number)
             val refE = if (inv.credit) field(col, "Nummer der ursprünglichen Rechnung", inv.refNumber) else null
-            val dateE = dateField(col, if (inv.offer) "Angebotsdatum" else "Rechnungsdatum", inv.date)
+            val dateE = dateField(col, if (inv.receipt) "Datum" else if (inv.offer) "Angebotsdatum" else "Rechnungsdatum", inv.date)
             val svcE = if (!inv.offer) dateField(col, "Leistungsdatum", inv.serviceDate.ifBlank { inv.date }) else null
             var method = inv.payMethod
             fun allowed() = allowedMethods(data.payMethods, inv.buyer.payMethods)
@@ -1704,7 +1709,7 @@ class MainActivity : AppCompatActivity() {
                 val i = data.invoices.indexOfFirst { it.id == withDue.id }
                 if (i >= 0) data.invoices[i] = withDue else data.invoices.add(withDue)
                 data.freeNumbers.remove(withDue.number)
-                if (paidCb?.isChecked == true && withDue.payments.isEmpty()) {
+                if ((paidCb?.isChecked == true || withDue.receipt) && withDue.payments.isEmpty()) {
                     val k = data.invoices.indexOfFirst { it.id == withDue.id }
                     if (k >= 0) data.invoices[k] = withDue.copy(payments = listOf(Payment(today(), totals(withDue).gross.toDouble())), paid = true)
                 }
@@ -1911,7 +1916,7 @@ class MainActivity : AppCompatActivity() {
             val c = card(col, 6)
             c.addView(tv(inv.buyer.name, 17f, INK, true))
             c.addView(tv("${inv.buyer.street}, ${inv.buyer.zip} ${inv.buyer.city}", 13f, DIM), lp(2))
-            c.addView(tv("Datum ${isoToDe(inv.date)}" + (if (inv.offer) " · gültig bis ${isoToDe(inv.dueDate)}" else if (inv.credit) "" else " · zahlbar bis ${isoToDe(inv.dueDate)}"), 13f, DIM), lp(4))
+            c.addView(tv("Datum ${isoToDe(inv.date)}" + (if (inv.offer) " · gültig bis ${isoToDe(inv.dueDate)}" else if (inv.credit || inv.receipt) "" else " · zahlbar bis ${isoToDe(inv.dueDate)}"), 13f, DIM), lp(4))
             if (inv.offerRef.isNotBlank()) c.addView(tv("Aus Angebot ${inv.offerRef}", 13f, DIM), lp(2))
             if (!inv.credit) c.addView(tv("Zahlart: ${payMethodName(inv.payMethod)}", 13f, DIM), lp(2))
             inv.positions.forEach { p -> c.addView(tv("• ${p.desc}: ${money(lineTotal(p))} €", 13f, INK), lp(4)) }
@@ -1973,6 +1978,9 @@ class MainActivity : AppCompatActivity() {
                 probs.forEach { pc.addView(tv("• $it", 14f, BAD), lp(3)) }
                 pc.addView(button(docName(inv) + " bearbeiten", true) { backStack.clear(); editInvoice(inv, false) }, lp(10))
                 pc.addView(button("Mein Unternehmen ergänzen") { company() }, lp(8))
+            } else if (inv.receipt) {
+                col.addView(tv("Quittung: bestätigt die Zahlung, keine Rechnung im Sinne des § 14 UStG. Nur als PDF.", 14f, GOOD), lp(10))
+                col.addView(button("Quittung als PDF senden", true) { export(inv, null) }, lp(10))
             } else if (inv.offer) {
                 col.addView(button("Angebot als PDF senden", true) { export(inv, null) }, lp(10))
             } else if (isSmallCashSale(inv)) {
@@ -2021,7 +2029,7 @@ class MainActivity : AppCompatActivity() {
                 else AlertDialog.Builder(this).setTitle("Schon erzeugte Rechnung").setMessage("Von dieser Rechnung gibt es schon eine Datei. Wenn du sie änderst, weicht sie von der Datei im Archiv und beim Kunden ab. Richtig wäre eine Gutschrift (Storno) und eine neue Rechnung. Trotzdem ändern?")
                     .setPositiveButton("Trotzdem ändern") { _, _ -> backStack.clear(); editInvoice(inv, false) }.setNegativeButton("Abbrechen", null).show()
             }, lp(if (inv.exported && !inv.offer) 6 else 14))
-            if (!inv.credit && !inv.offer) col.addView(button("Gutschrift dazu erstellen") {
+            if (!inv.credit && !inv.offer && !inv.receipt) col.addView(button("Gutschrift dazu erstellen") {
                 val g = newInvoice(true).copy(buyer = inv.buyer, refNumber = inv.number, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, hsn = inv.hsn, tsn = inv.tsn, huDate = inv.huDate, objs = inv.objs, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct)
                 backStack.clear(); editInvoice(g, true)
             }, lp(8))

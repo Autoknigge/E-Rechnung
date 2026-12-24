@@ -28,7 +28,7 @@ object PdfRender {
         android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size)
     } catch (e: Exception) { null }
 
-    fun docName(inv: Invoice) = if (inv.offer) "Angebot" else if (inv.credit) "Gutschrift" else "Rechnung"
+    fun docName(inv: Invoice) = if (inv.receipt) "Quittung" else if (inv.offer) "Angebot" else if (inv.credit) "Gutschrift" else "Rechnung"
 
     /** Text zum Skonto für das PDF (null = kein Skonto vereinbart). */
     fun skontoLine(inv: Invoice): String? {
@@ -204,7 +204,7 @@ object PdfRender {
                 if (v.isBlank()) return
                 cv.drawText(k, 330f, ry, small); cv.drawText(v, MR - ink.measureText(v), ry, ink); ry += 13f
             }
-            kv(if (inv.offer) "Angebots-Nr." else if (inv.credit) "Gutschrift-Nr." else "Rechnungs-Nr.", inv.number)
+            kv(if (inv.receipt) "Quittungs-Nr." else if (inv.offer) "Angebots-Nr." else if (inv.credit) "Gutschrift-Nr." else "Rechnungs-Nr.", inv.number)
             kv("Datum", fmtDate(inv.date))
             if (!inv.offer) kv("Leistungsdatum", fmtDate(inv.serviceDate.ifBlank { inv.date }))
             if (inv.offer) kv("Gültig bis", fmtDate(inv.dueDate.ifBlank { inv.date }))
@@ -262,7 +262,7 @@ object PdfRender {
         if (inv.kleinunternehmer) {
             // keine Steuerzeilen
         } else t.taxes.forEach { sum("USt ${qtyText(it.rate.toDouble())} % auf ${money(it.basis)}", it.tax) }
-        y += 2; sum(if (inv.offer) "Angebotssumme" else if (inv.credit) "Gutschriftbetrag" else "Rechnungsbetrag", t.gross, true)
+        y += 2; sum(if (inv.receipt) "Gesamtbetrag" else if (inv.offer) "Angebotssumme" else if (inv.credit) "Gutschriftbetrag" else "Rechnungsbetrag", t.gross, true)
         y += 14
         val notes = mutableListOf<String>()
         if (inv.kleinunternehmer) notes += "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet."
@@ -273,7 +273,11 @@ object PdfRender {
         if (isSmallCashSale(inv)) notes += "Kleinbetragsrechnung gemäß § 33 UStDV (Gesamtbetrag bis $SMALL_AMOUNT € brutto)."
         if (inv.offer) notes += "Dieses Angebot ist gültig bis ${fmtDate(inv.dueDate.ifBlank { inv.date })}."
         skontoLine(inv)?.let { notes += it }
-        if (!inv.credit && !inv.offer) {
+        if (inv.receipt) {
+            val last = inv.payments.lastOrNull()?.date.orEmpty().ifBlank { inv.date }
+            notes += "Betrag von ${money(t.gross)} € am ${fmtDate(last)} ${payVerb(inv.payMethod)} erhalten. Vielen Dank."
+            notes += "Diese Quittung bestätigt die Zahlung und ist keine Rechnung im Sinne des § 14 UStG. Auf Wunsch stellen wir eine Rechnung mit Namen und Anschrift aus."
+        } else if (!inv.credit && !inv.offer) {
             val paidNow = payState(inv) == 2 && inv.payments.isNotEmpty()
             val last = inv.payments.lastOrNull()?.date.orEmpty()
             if (inv.payMethod != "transfer") notes += if (paidNow) "Der Betrag wurde am ${fmtDate(last)} ${payVerb(inv.payMethod)} bezahlt. Vielen Dank." else "Zahlung ${payVerb(inv.payMethod)} bei Übergabe bzw. Fertigstellung."

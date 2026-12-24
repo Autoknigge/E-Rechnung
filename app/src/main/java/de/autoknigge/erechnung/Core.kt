@@ -93,6 +93,8 @@ data class Invoice(
     val exported: Boolean = false,
     /** Angebot statt Rechnung (nur als PDF, keine E-Rechnung). dueDate bedeutet dann „gültig bis“ */
     val offer: Boolean = false,
+    /** Quittung (Zahlungsbestätigung, keine Rechnung im Sinne des § 14 UStG), nur als PDF */
+    val receipt: Boolean = false,
     /** Rechnung aus einem Angebot: Nummer des Angebots */
     val offerRef: String = "",
     /** Angebot: Nummer der daraus erstellten Rechnung */
@@ -119,7 +121,7 @@ data class Invoice(
 const val SMALL_AMOUNT = 250
 
 /** Kleinbetragsrechnung: Barverkauf bis 250 € brutto, bei dem keine Käuferangaben nötig sind. */
-fun isSmallCashSale(inv: Invoice): Boolean = inv.cashSale && !inv.credit && !inv.offer && totals(inv).gross <= BigDecimal(SMALL_AMOUNT)
+fun isSmallCashSale(inv: Invoice): Boolean = inv.cashSale && !inv.credit && !inv.offer && !inv.receipt && totals(inv).gross <= BigDecimal(SMALL_AMOUNT)
 
 val PAY_METHODS: List<Pair<String, String>> = listOf(
     "transfer" to "Überweisung", "cash" to "Barzahlung bei Übergabe", "card" to "EC-/Girocard vor Ort",
@@ -218,6 +220,14 @@ fun problems(inv: Invoice): List<String> {
     val out = mutableListOf<String>()
     val s = inv.seller
     val b = inv.buyer
+    if (inv.receipt) {
+        if (inv.number.isBlank()) out += "Quittungsnummer fehlt"
+        if (inv.date.isBlank()) out += "Datum fehlt"
+        if (s.name.isBlank() || s.street.isBlank() || s.zip.isBlank() || s.city.isBlank()) out += "Absender: Name und Anschrift fehlen"
+        if (inv.positions.isEmpty()) out += "Keine Position"
+        if (inv.positions.any { it.desc.isBlank() }) out += "Eine Position hat keine Beschreibung"
+        return out
+    }
     if (inv.number.isBlank()) out += if (inv.offer) "Angebotsnummer fehlt" else "Rechnungsnummer fehlt"
     if (inv.credit && inv.refNumber.isBlank()) out += "Gutschrift: Nummer der ursprünglichen Rechnung fehlt"
     if (inv.date.isBlank()) out += if (inv.offer) "Angebotsdatum fehlt" else "Rechnungsdatum fehlt"
