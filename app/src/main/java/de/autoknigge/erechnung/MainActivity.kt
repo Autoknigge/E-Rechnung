@@ -182,9 +182,28 @@ class MainActivity : AppCompatActivity() {
     private val scanFilePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) runScan(uri) }
     private val scanCamera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) scanPhoto?.let { runScan(it) } }
 
+    private var vehApply: ((VehicleData) -> Unit)? = null
+    private fun launchCamera() {
+        try {
+            val dir = File(cacheDir, "teilen").apply { mkdirs() }
+            val f = File(dir, "scan.jpg")
+            val photoUri = FileProvider.getUriForFile(this, "$packageName.files", f)
+            scanPhoto = photoUri
+            scanCamera.launch(photoUri)
+        } catch (e: Exception) { Toast.makeText(this, "Die Kamera konnte nicht geöffnet werden.", Toast.LENGTH_LONG).show() }
+    }
+
     private fun runScan(uri: Uri) {
-        Toast.makeText(this, "Lese Briefbogen …", Toast.LENGTH_SHORT).show()
+        val veh = vehApply; vehApply = null
+        Toast.makeText(this, if (veh != null) "Lese Fahrzeugschein …" else "Lese Briefbogen …", Toast.LENGTH_SHORT).show()
         Scan.readText(this, uri) { text ->
+            if (veh != null) {
+                val v = if (text.isNullOrBlank()) VehicleData() else VehicleParser.parse(text)
+                val n = VehicleParser.count(v)
+                if (n == 0) Toast.makeText(this, "Keine Fahrzeugdaten erkannt. Bitte ein schärferes Foto der Zulassungsbescheinigung Teil I versuchen oder von Hand eintragen.", Toast.LENGTH_LONG).show()
+                else { veh(v); Toast.makeText(this, "$n Angaben eingetragen. Bitte kurz prüfen.", Toast.LENGTH_LONG).show() }
+                return@readText
+            }
             if (text.isNullOrBlank()) {
                 Toast.makeText(this, "Es konnte kein Text erkannt werden. Bitte ein schärferes, gut beleuchtetes Foto versuchen.", Toast.LENGTH_LONG).show()
             } else {
@@ -1066,7 +1085,7 @@ class MainActivity : AppCompatActivity() {
         scanBox.addView(tv(if (isCompany) "Aus Briefbogen einlesen" else "Aus Briefbogen oder Visitenkarte einlesen", 15f, GOLD, true), lp(4))
         scanBox.addView(tv("Foto oder PDF genügt. Die Daten werden direkt auf dem Handy erkannt und nicht hochgeladen.", 12f, DIM), lp(2))
         scanBox.addView(button("📷  Briefbogen fotografieren") {
-            scanApply = applyScan
+            scanApply = applyScan; vehApply = null
             try {
                 val dir = File(cacheDir, "teilen").apply { mkdirs() }
                 val f = File(dir, "scan.jpg")
@@ -1076,7 +1095,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) { Toast.makeText(this, "Die Kamera konnte nicht geöffnet werden.", Toast.LENGTH_LONG).show() }
         }, lp(8))
         scanBox.addView(button("📄  Foto oder PDF wählen") {
-            scanApply = applyScan
+            scanApply = applyScan; vehApply = null
             try { scanFilePicker.launch(arrayOf("*/*")) } catch (e: Exception) {}
         }, lp(8, 6))
         return {
@@ -1246,6 +1265,18 @@ class MainActivity : AppCompatActivity() {
             val plateE = field(col, "Kfz-Kennzeichen", inv.plate, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             val finE = field(col, "Fahrzeug-Identifizierungsnummer (FIN)", inv.fin, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             val ezE = field(col, "Erstzulassung (z. B. 03/2019)", inv.vehEz)
+            val applyVeh: (VehicleData) -> Unit = { v ->
+                if (v.make.isNotBlank()) makeE.setText(v.make)
+                if (v.plate.isNotBlank()) plateE.setText(v.plate)
+                if (v.fin.isNotBlank()) finE.setText(v.fin)
+                if (v.ez.isNotBlank()) ezE.setText(v.ez)
+            }
+            col.addView(tv("Einfach: Zulassungsbescheinigung Teil I (Fahrzeugschein) fotografieren oder als Foto/PDF wählen. Die Daten werden direkt auf dem Handy erkannt und nicht hochgeladen.", 12f, DIM), lp(2))
+            col.addView(button("📷  Fahrzeugschein fotografieren") { scanApply = null; vehApply = applyVeh; launchCamera() }, lp(6))
+            col.addView(button("📄  Fahrzeugschein: Foto oder PDF wählen") {
+                scanApply = null; vehApply = applyVeh
+                try { scanFilePicker.launch(arrayOf("*/*")) } catch (e: Exception) {}
+            }, lp(6, 6))
             val propE = field(col, "Adresse der Immobilie / des Objekts (wenn die Arbeit ein Objekt betrifft, optional)", inv.propertyAddr, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
             val klein = CheckBox(this).apply {
                 text = "Kleinunternehmer (§ 19 UStG): ohne Umsatzsteuer"; setTextColor(INK); isChecked = inv.kleinunternehmer
