@@ -62,6 +62,8 @@ data class Invoice(
     val vehMake: String = "",
     val vehEz: String = "",
     /** Herstellerschlüsselnummer (2.1) und Typschlüsselnummer (2.2) laut Zulassungsbescheinigung */
+    /** Nächste Hauptuntersuchung (TÜV), Monat/Jahr von der Rückseite, z. B. 03/2026 */
+    val huDate: String = "",
     val hsn: String = "",
     val tsn: String = "",
     val propertyAddr: String = "",
@@ -432,7 +434,34 @@ fun vehicleLine(inv: Invoice): String? {
         inv.plate.trim().ifBlank { null }?.let { "Kennzeichen $it" },
         inv.fin.trim().ifBlank { null }?.let { "FIN $it" },
         inv.vehEz.trim().ifBlank { null }?.let { "EZ $it" },
+        huEnd(inv.huDate)?.let { "HU (TÜV) bis ${inv.huDate.trim()}" },
         listOf(inv.hsn.trim(), inv.tsn.trim()).filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { "HSN/TSN " + it.joinToString("/") }
     )
     return if (parts.isEmpty()) null else "Fahrzeug: " + parts.joinToString(", ")
+}
+
+
+/** Letzter Tag des Monats, bis zu dem die HU (TÜV) gilt. Erkennt "03/2026", "3.26", "03.2026" und "15.03.2026". */
+fun huEnd(s: String): java.util.Calendar? {
+    val t = s.trim()
+    val m = Regex("""^(?:\d{1,2}[./\-])?(\d{1,2})[./\- ]\s?(\d{2}|\d{4})$""").find(t) ?: return null
+    val mo = m.groupValues[1].toInt(); var y = m.groupValues[2].toInt()
+    if (mo !in 1..12) return null
+    if (y < 100) y += 2000
+    val c = java.util.Calendar.getInstance()
+    c.clear(); c.set(y, mo - 1, 1); c.set(java.util.Calendar.DAY_OF_MONTH, c.getActualMaximum(java.util.Calendar.DAY_OF_MONTH))
+    return c
+}
+
+/** Stufe 0 = in Ordnung oder unbekannt, 1 = in den nächsten 8 Wochen fällig, 2 = überzogen; dazu der Hinweistext. */
+fun huStatus(s: String, now: java.util.Calendar = java.util.Calendar.getInstance()): Pair<Int, String> {
+    val end = huEnd(s) ?: return 0 to ""
+    val day = 24L * 3600 * 1000
+    val a = java.util.Calendar.getInstance().apply { clear(); set(now.get(java.util.Calendar.YEAR), now.get(java.util.Calendar.MONTH), now.get(java.util.Calendar.DAY_OF_MONTH)) }
+    val days = Math.floorDiv(end.timeInMillis - a.timeInMillis, day)
+    return when {
+        days < 0 -> 2 to "Achtung: Die Hauptuntersuchung (TÜV) war bis ${s.trim()} fällig und ist seit ${-days} Tagen überzogen. Bitte den Kunden darauf hinweisen."
+        days <= 56 -> 1 to "Hinweis: Die Hauptuntersuchung (TÜV) ist bald fällig (bis ${s.trim()}, noch $days Tage). Bitte den Kunden darauf hinweisen."
+        else -> 0 to ""
+    }
 }

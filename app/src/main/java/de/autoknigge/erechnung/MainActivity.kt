@@ -1279,6 +1279,21 @@ class MainActivity : AppCompatActivity() {
             val ezE = field(vehBox, "Erstzulassung (z. B. 03/2019)", inv.vehEz)
             val hsnE = field(vehBox, "HSN, Herstellerschlüsselnummer (Feld 2.1, 4 Stellen)", inv.hsn, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             val tsnE = field(vehBox, "TSN, Typschlüsselnummer (Feld 2.2, z. B. AUC)", inv.tsn, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+            val huE = field(vehBox, "Nächste HU (TÜV) bis, von der Rückseite (z. B. 03/2026)", inv.huDate)
+            val huWarn = tv("", 13f, Color.parseColor("#B3261E"), true)
+            vehBox.addView(huWarn, lp(2))
+            fun huCheck(dialog: Boolean) {
+                val (lvl, msg) = huStatus(huE.text.toString())
+                huWarn.text = msg; huWarn.visibility = if (lvl > 0) View.VISIBLE else View.GONE
+                if (dialog && lvl > 0) AlertDialog.Builder(this).setTitle(if (lvl == 2) "TÜV überzogen" else "TÜV bald fällig").setMessage(msg).setPositiveButton("OK", null).show()
+            }
+            huE.setOnFocusChangeListener { _, f -> if (!f) huCheck(true) }
+            huE.addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(s: android.text.Editable?) = huCheck(false)
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            })
+            huCheck(false)
             var holderHandler: ((Party) -> Unit)? = null
             val applyVeh: (VehicleData) -> Unit = { v ->
                 if (v.make.isNotBlank()) makeE.setText(v.make)
@@ -1345,7 +1360,7 @@ class MainActivity : AppCompatActivity() {
                     number = numberE.text.toString().trim(), refNumber = refE?.text?.toString()?.trim() ?: "",
                     date = deToIso(dateE.text.toString()), serviceDate = svcE?.let { deToIso(it.text.toString()) } ?: inv.serviceDate,
                     dueDate = dueE?.let { deToIso(it.text.toString()) } ?: inv.dueDate,
-                    buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(), plate = plateE.text.toString().trim().uppercase(), fin = finE.text.toString().replace(" ", "").trim().uppercase(), vehMake = makeE.text.toString().trim(), vehEz = ezE.text.toString().trim(), hsn = hsnE.text.toString().replace(" ", "").trim().uppercase(), tsn = tsnE.text.toString().replace(" ", "").trim().uppercase(), propertyAddr = propE.text.toString().trim(),
+                    buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(), plate = plateE.text.toString().trim().uppercase(), fin = finE.text.toString().replace(" ", "").trim().uppercase(), vehMake = makeE.text.toString().trim(), vehEz = ezE.text.toString().trim(), huDate = huE.text.toString().trim(), hsn = hsnE.text.toString().replace(" ", "").trim().uppercase(), tsn = tsnE.text.toString().replace(" ", "").trim().uppercase(), propertyAddr = propE.text.toString().trim(),
                     kleinunternehmer = klein.isChecked, note = noteE.text.toString().trim(), seller = data.company,
                     discountPct = numOf(discE).coerceIn(0.0, 100.0), skontoPct = sp, skontoDays = if (sp > 0.0) sd else 0,
                     sign = signCb.isChecked, payMethod = method
@@ -1680,7 +1695,7 @@ class MainActivity : AppCompatActivity() {
                 col.addView(button(if (inv.convertedTo.isBlank()) "In Rechnung umwandeln" else "Noch eine Rechnung daraus erstellen", inv.convertedTo.isBlank()) {
                     val r = newInvoice(false).copy(
                         buyer = inv.buyer, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef,
-                        orderRef = inv.orderRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, hsn = inv.hsn, tsn = inv.tsn, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct, skontoPct = inv.skontoPct, skontoDays = inv.skontoDays,
+                        orderRef = inv.orderRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, hsn = inv.hsn, tsn = inv.tsn, huDate = inv.huDate, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct, skontoPct = inv.skontoPct, skontoDays = inv.skontoDays,
                         offerRef = inv.number, sign = inv.sign, payMethod = inv.payMethod
                     )
                     backStack.clear(); editInvoice(r, true)
@@ -1714,7 +1729,7 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("Trotzdem ändern") { _, _ -> backStack.clear(); editInvoice(inv, false) }.setNegativeButton("Abbrechen", null).show()
             }, lp(if (inv.exported && !inv.offer) 6 else 14))
             if (!inv.credit && !inv.offer) col.addView(button("Gutschrift dazu erstellen") {
-                val g = newInvoice(true).copy(buyer = inv.buyer, refNumber = inv.number, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, hsn = inv.hsn, tsn = inv.tsn, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct)
+                val g = newInvoice(true).copy(buyer = inv.buyer, refNumber = inv.number, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, hsn = inv.hsn, tsn = inv.tsn, huDate = inv.huDate, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct)
                 backStack.clear(); editInvoice(g, true)
             }, lp(8))
             col.addView(button("Löschen") {
