@@ -62,6 +62,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
+    private val restorePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) askRestore(uri) }
+    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             Backup.setTree(this, uri)
@@ -200,7 +203,14 @@ class MainActivity : AppCompatActivity() {
             }
         })
         home()
-        if (Backup.tree(this) == null && data.invoices.isEmpty() && data.customers.isEmpty() && data.company.name.isBlank()) askFolder()
+        if (intent?.getBooleanExtra("sicherung", false) == true) { intent.removeExtra("sicherung"); sendBackup() }
+        else if (Backup.tree(this) == null && data.invoices.isEmpty() && data.customers.isEmpty() && data.company.name.isBlank()) askFolder()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("sicherung", false)) { intent.removeExtra("sicherung"); sendBackup() }
     }
 
     override fun onPause() { if (::adManager.isInitialized) adManager.pause(); super.onPause() }
@@ -1532,11 +1542,105 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ Archiv, Info, Lesen
 
+    // ------------------------------------------------------------------ Verschlüsselte Sicherung
+
+    private fun passwordField(hint: String): EditText = EditText(this).apply {
+        this.hint = hint
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        setTextColor(INK); setHintTextColor(DIM)
+    }
+
+    private fun setBackupPassword(done: () -> Unit) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
+        box.addView(tv("Mit diesem Passwort wird deine Sicherungsdatei verschlüsselt. Merke es dir gut: Es gibt keine Möglichkeit, es zurückzusetzen. Ohne Passwort ist die Sicherung nicht mehr lesbar, für niemanden. Schreibe es dir zum Beispiel auf und bewahre es getrennt vom Handy auf.", 13f, BAD), lp(0, 8))
+        val p1 = passwordField("Passwort (mindestens 8 Zeichen)")
+        val p2 = passwordField("Passwort wiederholen")
+        box.addView(p1); box.addView(p2, lp(6))
+        AlertDialog.Builder(this).setTitle("Sicherungs-Passwort").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Speichern") { _, _ ->
+                val a = p1.text.toString()
+                when {
+                    a.length < 8 -> Toast.makeText(this, "Das Passwort braucht mindestens 8 Zeichen.", Toast.LENGTH_LONG).show()
+                    a != p2.text.toString() -> Toast.makeText(this, "Die beiden Eingaben sind verschieden.", Toast.LENGTH_LONG).show()
+                    else -> { Vault.put(this, a); done() }
+                }
+            }.setNegativeButton("Abbrechen", null).show()
+    }
+
+    /** Erzeugt die verschlüsselte Sicherung und öffnet das Senden-Menü (E-Mail, Cloud, Messenger …). */
+    private fun sendBackup() {
+        val pw = Vault.get(this)
+        if (pw == null) { setBackupPassword { sendBackup() }; return }
+        try {
+            val bytes = BackupFile.create(this, data, pw)
+            val name = "E-Rechnung-Sicherung-${today()}${BackupFile.EXT}"
+            Backup.write(this, "E-Rechnung-Sicherung${BackupFile.EXT}", "application/octet-stream", bytes)
+            val share = File(cacheDir, "teilen").also { it.mkdirs() }
+            val f = File(share, name); f.writeBytes(bytes)
+            getSharedPreferences("sicherung", MODE_PRIVATE).edit().putLong("last", System.currentTimeMillis()).apply()
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "application/octet-stream"
+                putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(this@MainActivity, "$packageName.files", f))
+                putExtra(Intent.EXTRA_SUBJECT, "E-Rechnung Sicherung ${isoToDe(today())}")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }, "Sicherung senden"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Sicherung fehlgeschlagen: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun askRestore(uri: Uri) {
+        val bytes = try { contentResolver.openInputStream(uri)?.use { it.readBytes() } } catch (e: Exception) { null }
+        if (bytes == null || !BackupCrypto.isBackup(bytes)) { Toast.makeText(this, "Das ist keine Sicherungsdatei dieser App.", Toast.LENGTH_LONG).show(); return }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
+        box.addView(tv("Die Daten in der App werden durch die Sicherung ersetzt: Unternehmen, Kunden, Rechnungen, Katalog, Einstellungen, Logo, Unterschrift und erzeugte Dateien. Eine Kopie der bisherigen Daten bleibt im App-Speicher.", 13f, DIM), lp(0, 8))
+        val pw = passwordField("Passwort der Sicherung")
+        box.addView(pw)
+        AlertDialog.Builder(this).setTitle("Aus Sicherung wiederherstellen").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Wiederherstellen") { _, _ ->
+                val err = BackupFile.restore(this, bytes, pw.text.toString())
+                if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+                else {
+                    data = Store.load(this); assignNumbers(data.catalog)
+                    Toast.makeText(this, "Wiederhergestellt: ${data.invoices.size} Belege, ${data.customers.size} Kunden", Toast.LENGTH_LONG).show()
+                    backStack.clear(); home()
+                }
+            }.setNegativeButton("Abbrechen", null).show()
+    }
+
+    private fun backupCard(col: LinearLayout) {
+        val bs = getSharedPreferences("sicherung", MODE_PRIVATE)
+        val c = card(col, 6)
+        c.addView(tv("Verschlüsselte Sicherung", 16f, GOLD, true))
+        c.addView(tv("Alles in einer Datei: Unternehmen, Kunden, Rechnungen, Katalog, Einstellungen, Logo, Unterschrift und alle erzeugten Dateien. Verschlüsselt mit deinem Passwort (AES-256). Ohne das Passwort kann niemand die Datei lesen.", 13f, DIM), lp(4))
+        val last = bs.getLong("last", 0L)
+        c.addView(tv(if (last > 0) "Zuletzt gesendet: " + java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.GERMANY).format(java.util.Date(last)) else "Noch keine Sicherung gesendet.", 13f, if (last > 0) GOOD else BAD), lp(6))
+        if (!Vault.has(this)) {
+            c.addView(button("Passwort festlegen", true) { setBackupPassword { archive() } }, lp(10))
+        } else {
+            c.addView(button("Sicherung jetzt senden", true) { sendBackup() }, lp(10))
+            val rem = CheckBox(this).apply {
+                text = "Täglich erinnern, wenn sich etwas geändert hat"; setTextColor(INK); isChecked = bs.getBoolean("remind", false)
+                setOnCheckedChangeListener { _, on ->
+                    bs.edit().putBoolean("remind", on).apply()
+                    BackupReminder.schedule(this@MainActivity, on)
+                    if (on && android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                        notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            c.addView(rem, lp(10))
+            c.addView(tv("Die Erinnerung ist eine Benachrichtigung auf dem Handy. Ein Tipp darauf öffnet das Senden-Menü mit der fertigen Datei.", 12f, DIM), lp(2))
+            c.addView(button("Passwort ändern") { setBackupPassword { archive() } }, lp(10))
+        }
+        c.addView(button("Aus Sicherung wiederherstellen") { try { restorePicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
+    }
+
     private fun archive() {
         current = { archive() }
         backStack.add { home() }
         show("Archiv und Sicherung", { backStack.removeLastOrNull(); home() }) { col ->
-            val c = card(col, 6)
+            backupCard(col)
+            val c = card(col, 14)
             val tree = Backup.tree(this)
             c.addView(tv(if (tree != null) "Sicherungsordner ist eingerichtet. Alle Daten und erzeugten Dateien werden dort mitgesichert." else "Noch kein Sicherungsordner gewählt.", 14f, if (tree != null) GOOD else BAD))
             c.addView(button(if (tree != null) "Ordner ändern oder wiederherstellen" else "Sicherungsordner wählen", true) { try { folderPicker.launch(null) } catch (e: Exception) {} }, lp(10))

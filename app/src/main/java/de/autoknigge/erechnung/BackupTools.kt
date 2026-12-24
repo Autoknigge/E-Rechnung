@@ -1,0 +1,134 @@
+package de.autoknigge.erechnung
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import androidx.work.WorkManager
+import java.io.File
+import java.security.KeyStore
+import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Das Sicherungs-Passwort liegt nur verschlüsselt im Android-Schlüsselspeicher (Keystore) des Handys. */
+object Vault {
+    private const val ALIAS = "erechnung_sicherung"
+    private const val PREFS = "sicherung"
+
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        g.init(
+            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build()
+        )
+        return g.generateKey()
+    }
+
+    fun has(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains("pw")
+
+    fun put(ctx: Context, pw: String) {
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE, key())
+        val ct = c.doFinal(pw.toByteArray(Charsets.UTF_8))
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("pw", Base64.encodeToString(c.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(ct, Base64.NO_WRAP)).apply()
+    }
+
+    fun get(ctx: Context): String? = try {
+        val s = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("pw", null)
+        if (s == null) null else {
+            val p = s.split(":")
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(p[0], Base64.NO_WRAP)))
+            String(c.doFinal(Base64.decode(p[1], Base64.NO_WRAP)), Charsets.UTF_8)
+        }
+    } catch (e: Exception) { null }
+}
+
+/** Erzeugt und liest die verschlüsselte Sicherungsdatei (alles in einer Datei). */
+object BackupFile {
+    const val EXT = ".erbackup"
+
+    fun create(ctx: Context, d: Data, password: String): ByteArray {
+        val files = linkedMapOf<String, ByteArray>()
+        files["daten.json"] = Store.toJson(d).toByteArray(Charsets.UTF_8)
+        files["info.txt"] = ("E-Rechnung Sicherung\nVersion ${BuildConfig.VERSION_NAME}\nErstellt ${System.currentTimeMillis()}").toByteArray()
+        Logo.bytes(ctx)?.let { files["logo.jpg"] = it }
+        Store.archiveDir(ctx).listFiles()?.filter { it.isFile }?.forEach { files["archiv/" + it.name] = it.readBytes() }
+        return BackupCrypto.encrypt(BackupCrypto.pack(files), password.toCharArray())
+    }
+
+    /** null = erfolgreich, sonst die Fehlermeldung. Die bisherigen Daten bleiben als Kopie im App-Speicher. */
+    fun restore(ctx: Context, blob: ByteArray, password: String): String? {
+        if (!BackupCrypto.isBackup(blob)) return "Das ist keine Sicherungsdatei dieser App."
+        val plain = BackupCrypto.decrypt(blob, password.toCharArray()) ?: return "Passwort falsch oder Datei beschädigt."
+        val files = try { BackupCrypto.unpack(plain) } catch (e: Exception) { return "Die Sicherung ist beschädigt." }
+        val d = files["daten.json"]?.let { Store.fromJson(String(it, Charsets.UTF_8)) } ?: return "In der Sicherung fehlen die Daten."
+        try {
+            val cur = File(ctx.filesDir, "daten.json")
+            if (cur.exists()) cur.copyTo(File(ctx.filesDir, "daten-vor-wiederherstellung.json"), true)
+            files["logo.jpg"]?.let { Logo.putBytes(ctx, it) }
+            for ((name, bytes) in files) {
+                if (!name.startsWith("archiv/")) continue
+                val n = name.removePrefix("archiv/")
+                if (n.isBlank() || n.contains('/') || n.contains("..")) continue
+                File(Store.archiveDir(ctx), n).writeBytes(bytes)
+            }
+            Store.save(ctx, d)
+        } catch (e: Exception) { return "Wiederherstellen fehlgeschlagen: ${e.message}" }
+        return null
+    }
+}
+
+/** Tägliche Erinnerung: „Sicherung senden?“, aber nur, wenn sich seit der letzten Sicherung etwas geändert hat. */
+object BackupReminder {
+    const val CHANNEL = "sicherung"
+    private const val WORK = "sicherung_erinnerung"
+
+    fun schedule(ctx: Context, on: Boolean) {
+        val wm = WorkManager.getInstance(ctx)
+        if (on) wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, PeriodicWorkRequestBuilder<BackupReminderWorker>(1, TimeUnit.DAYS).build())
+        else wm.cancelUniqueWork(WORK)
+    }
+}
+
+class BackupReminderWorker(ctx: Context, p: WorkerParameters) : Worker(ctx, p) {
+    override fun doWork(): Result {
+        val ctx = applicationContext
+        val prefs = ctx.getSharedPreferences("sicherung", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("remind", false) || !Vault.has(ctx)) return Result.success()
+        val f = File(ctx.filesDir, "daten.json")
+        if (!f.exists() || f.lastModified() <= prefs.getLong("last", 0L)) return Result.success()
+        if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return Result.success()
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(NotificationChannel(BackupReminder.CHANNEL, "Sicherung", NotificationManager.IMPORTANCE_DEFAULT))
+        val i = Intent(ctx, MainActivity::class.java).apply {
+            putExtra("sicherung", true); addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val pi = PendingIntent.getActivity(ctx, 7, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(ctx, BackupReminder.CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Sicherung senden?")
+            .setContentText("Seit der letzten Sicherung hat sich etwas geändert. Tippen zum Senden.")
+            .setContentIntent(pi).setAutoCancel(true).build()
+        try { NotificationManagerCompat.from(ctx).notify(7, n) } catch (e: SecurityException) {}
+        return Result.success()
+    }
+}
