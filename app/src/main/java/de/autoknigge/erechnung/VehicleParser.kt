@@ -28,6 +28,11 @@ object VehicleParser {
             for (i in 0 until toks.size - 1) { val t = toks[i] + toks[i + 1]; if (finOk(t)) { fin = t; break@loop } }
         }
 
+        // Notfalls ein um ein Zeichen verlesenes Token (16 Zeichen) nehmen, der Nutzer prüft das Ergebnis ohnehin
+        if (fin.isBlank()) loop2@ for (l in up) for (t in l.split(Regex("""\s+"""))) {
+            if (t.length == 16 && Regex("""[A-HJ-NPR-Z0-9]{16}""").matches(t) && t.count { it.isDigit() } >= 4 && t.count { it.isLetter() } >= 4 && t.startsWith("W")) { fin = t; break@loop2 }
+        }
+
         // Erstzulassung: Datum an der Beschriftung, sonst das älteste plausible Datum (die Erstzulassung ist meist das früheste)
         var ez = ""
         for (i in lines.indices) {
@@ -57,6 +62,16 @@ object VehicleParser {
             if (hsn.isBlank() && (Regex("""\b2\.?1\b|HSN|HERSTELLERSCHL""").containsMatchIn(up[i]))) hsn = tokAfter(i, Regex("""(HERSTELLERSCHL\S*|HSN|\b2\.?1\b)"""), Regex("""^\s*(\d{4})(?![A-Z0-9])"""))
             if (tsn.isBlank() && (Regex("""\b2\.?2\b|TSN|TYPSCHL""").containsMatchIn(up[i]))) tsn = tokAfter(i, Regex("""(TYPSCHL\S*|TSN|\b2\.?2\b)"""), Regex("""^\s*([A-Z0-9]{3})(?![A-Z0-9])""")).takeIf { t -> t.any { it.isLetter() } } ?: ""
         }
+        if (hsn.isBlank()) for (l in up) {
+            val dm = DATE.find(l) ?: continue
+            val toks = l.substring(dm.range.last + 1).split(Regex("""[\s*]+""")).filter { it.isNotEmpty() && it !in setOf("21", "2.1", "22", "2.2", "2,1", "2,2") }
+            val h = toks.firstOrNull() ?: continue
+            if (Regex("""\d{4}""").matches(h)) {
+                hsn = h
+                if (tsn.isBlank()) toks.getOrNull(1)?.let { t -> if (Regex("""[A-Z0-9]{3}""").matches(t) && t.any { c -> c.isLetter() } && !t.all { c -> c == '0' }) tsn = t }
+                break
+            }
+        }
         if (hsn.isBlank() || tsn.isBlank()) for (l in up) {
             if (DATE.containsMatchIn(l)) continue
             val m = Regex("""(?<![A-Z0-9])(\d{4}) ([A-Z]{2}[A-Z0-9]|[A-Z][0-9]{2}|[0-9][A-Z]{2})(?![A-Z0-9])""").find(l) ?: continue
@@ -67,9 +82,9 @@ object VehicleParser {
 
         // Nächste Hauptuntersuchung (HU/TÜV): Monat und Jahr, z. B. "07.2026" neben "Nächste HU"
         var hu = ""
-        val HUX = Regex("""(?<![\d.])(0[1-9]|1[0-2])\s?[./]\s?(20\d{2})(?!\d)""")
+        val HUX = Regex("""(?<![\d.])(0[1-9]|1[0-2])\s?[./]?\s?(20\d{2})(?!\d)""")
         for (i in lines.indices) {
-            if (Regex("""(?i)n(ä|ae|a)chste\s+hu|\bHU\b|monat und jahr""").containsMatchIn(lines[i])) {
+            if (Regex("""(?i)n.{1,3}chste\s*hu|\bHU\b|monat\s*und\s*jahr|chste""").containsMatchIn(lines[i])) {
                 val m = (i..minOf(i + 2, lines.size - 1)).firstNotNullOfOrNull { k -> HUX.find(lines[k]) }
                 if (m != null) { hu = "${m.groupValues[1]}/${m.groupValues[2]}"; break }
             }
@@ -119,8 +134,30 @@ object VehicleParser {
                 }
             }
         }
+        // Kennzeichen ohne Leerzeichen/Bindestrich ("CLPCQ17"): Ortskürzel aus der Liste abtrennen
+        run {
+            val ns = Regex("""^([A-ZÄÖÜ]{2,6})(\d{1,4})([EH])?$""")
+            for (i in lines.indices) {
+                if (lines[i].contains('/')) continue
+                for (tok in lines[i].uppercase().split(Regex("""[^A-ZÄÖÜ0-9]+"""))) {
+                    val m = ns.find(tok) ?: continue
+                    val letters = m.groupValues[1]; val n = m.groupValues[2]
+                    if (n.startsWith("0") || tok == fin) continue
+                    for (pl in 3 downTo 1) {
+                        if (letters.length - pl !in 1..2) continue
+                        val a = letters.substring(0, pl); val b = letters.substring(pl)
+                        if (a in CODES && a !in BAD && b !in BAD) {
+                            val near = labelIdx.minOfOrNull { kotlin.math.abs(it - i) } ?: 99
+                            offer("$a-$b $n${m.groupValues[3]}", 14 + (if (near <= 3) 6 else 0) + (if (i < 3) -4 else 0))
+                            break
+                        }
+                    }
+                }
+            }
+        }
         val plate = best
         val plates = cands.entries.sortedByDescending { it.value }.map { it.key }.take(6)
+
 
         // Hersteller und Modell
         fun after(rx: Regex): String {
@@ -133,12 +170,19 @@ object VehicleParser {
             return ""
         }
         var make = after(MAKE_LABEL); var model = after(MODEL_LABEL)
-        if (make.isBlank() && fin.isNotBlank()) {
-            // Ohne lesbare Beschriftung: die Zeilen nach der FIN sind Hersteller und Typ/Handelsbezeichnung
+        if (fin.isNotBlank()) {
+            // Ohne lesbare Beschriftung: nach der FIN folgen D.1 Hersteller, D.2 Typ/Variante/Version, D.3 Handelsbezeichnung, dann Feld 2 (Kurzbezeichnung)
             val fi = up.indexOfFirst { it.replace(" ", "").contains(fin) }
-            val after = lines.drop(fi + 1).map { clean(it.replace(Regex("""^(?i)(D\s?[.,]?\s?[123]|E)\b\s*[:.\-]?"""), "")) }
-                .filter { it.count { c -> c.isLetter() } >= 2 && !STOP.containsMatchIn(it) && !it.contains("identifizierung", true) && !it.contains("schlüssel", true) }
-            if (after.isNotEmpty()) { make = after[0]; if (model.isBlank() && after.size > 1) model = after[1] }
+            if (fi >= 0) {
+                val seq = lines.drop(fi + 1).take(10).map { clean(it.replace(Regex("""^(?i)(D\s?[.,]?\s?[123]|E)\b\s*[:.\-]?"""), "").replace(Regex("""(\s+\d{1,4})+$"""), "")) }
+                    .filter { it.count { c -> c.isLetter() } >= 2 }
+                if (make.isBlank()) seq.firstOrNull { !STOP.containsMatchIn(it) && it.none { c -> c.isDigit() } }?.let { make = it }
+                if (model.isBlank()) {
+                    val mk = make.substringBefore(",").take(6).uppercase()
+                    val stop = seq.indexOfFirst { it.uppercase().startsWith(mk) && it != make && make.isNotBlank() }.let { if (it < 0) seq.size else it }
+                    seq.take(stop).drop(1).lastOrNull { w -> w.none { c -> c.isDigit() } && w.length in 2..24 && !STOP.containsMatchIn(w) && !w.contains("identifizierung", true) }?.let { model = it }
+                }
+            }
         }
         make = make.substringBefore(",").trim()
         var code = ""
@@ -159,20 +203,29 @@ object VehicleParser {
 
     /** Fahrzeughalter (Name, Anschrift) von Seite 1: Zeile mit PLZ + Ort, davor Straße, davor der Name. */
     fun holder(lines: List<String>): Party? {
-        val zipRx = Regex("""^(?:D[- ]?)?(\d{5})\s+([A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß .\-/()]{1,40})$""")
+        val zipRx = Regex("""^(?:D[- ]?)?(\d{5})\s*([A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß .\-/()]{1,40})$""")
+        val labelish = Regex("""(?i)(name|firmen|vorn|ansch|c\.?\s?1\.?\s?[123]|c1:|ci\s|nr\.?$|halter)""")
         for (i in lines.indices) {
             val l = lines[i].replace(LABELC, "").trim()
             val m = zipRx.find(l) ?: continue
             if (i < 2) continue
             if ((maxOf(0, i - 4)..i).any { AUTH.containsMatchIn(lines[it]) }) continue
-            val street = lines[i - 1].replace(LABELC, "").replace(CLEANLABEL, "").trim()
-            if (!Regex("""\p{L}.*\d""").containsMatchIn(street) || street.length < 5) continue
+            // Straße: nächste Zeile darüber mit Buchstaben und Hausnummer (Beschriftungszeilen überspringen)
+            var si = i - 1
+            while (si >= 0 && labelish.containsMatchIn(lines[si]) && !Regex("""\d""").containsMatchIn(lines[si].replace(Regex("""(?i)c\.?\s?1[.:]?\s?\d"""), ""))) si--
+            if (si < 1) continue
+            var street = lines[si].replace(LABELC, "").replace(CLEANLABEL, "").trim()
+            street = street.replace(Regex("""(\p{L}\.?)(\d)"""), "$1 $2")
+            if (!Regex("""\p{L}.*\d""").containsMatchIn(street) || street.length < 4) continue
             val names = ArrayList<String>()
-            var k = i - 2
-            while (k >= 0 && names.size < 2 && i - k <= 9) {
-                val t = lines[k].replace(LABELC, "").replace(CLEANLABEL, "").trim()
+            var k = si - 1
+            while (k >= 0 && names.size < 2 && si - k <= 10) {
+                val raw = lines[k]
+                if (labelish.containsMatchIn(raw) && raw.count { it.isLetter() } < 24 && !Regex("""^[A-ZÄÖÜa-zäöüß\- ]{3,30}$""").matches(raw)) { k--; continue }
+                val t = raw.replace(LABELC, "").replace(CLEANLABEL, "").trim()
                 if (t.count { it.isLetter() } < 3) { k--; continue }
-                if (t.any { it.isDigit() } || t.length < 2 || AUTH.containsMatchIn(t) || t.contains("Zulassungsbescheinigung", true)) break
+                if (t.any { it.isDigit() } || AUTH.containsMatchIn(t) || t.contains("Zulassungsbescheinigung", true)) break
+                if (labelish.containsMatchIn(t)) { k--; continue }
                 names.add(0, t); k--
             }
             if (names.isEmpty()) continue
