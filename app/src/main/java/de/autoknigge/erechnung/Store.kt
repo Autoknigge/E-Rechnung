@@ -68,14 +68,14 @@ object Store {
     fun partyToJson(p: Party) = JSONObject().apply {
         put("name", p.name); put("contact", p.contact); put("street", p.street); put("zip", p.zip); put("city", p.city)
         put("country", p.country); put("vatId", p.vatId); put("taxNo", p.taxNo); put("email", p.email); put("phone", p.phone)
-        put("iban", p.iban); put("bic", p.bic); put("bank", p.bank); put("leitweg", p.leitweg)
+        put("iban", p.iban); put("bic", p.bic); put("bank", p.bank); put("leitweg", p.leitweg); put("kind", p.kind)
     }
 
     fun partyFrom(o: JSONObject) = Party(
         name = o.optString("name"), contact = o.optString("contact"), street = o.optString("street"), zip = o.optString("zip"),
         city = o.optString("city"), country = o.optString("country", "DE").ifBlank { "DE" }, vatId = o.optString("vatId"),
         taxNo = o.optString("taxNo"), email = o.optString("email"), phone = o.optString("phone"), iban = o.optString("iban"),
-        bic = o.optString("bic"), bank = o.optString("bank"), leitweg = o.optString("leitweg")
+        bic = o.optString("bic"), bank = o.optString("bank"), leitweg = o.optString("leitweg"), kind = o.optString("kind")
     )
 
     private fun invToJson(i: Invoice) = JSONObject().apply {

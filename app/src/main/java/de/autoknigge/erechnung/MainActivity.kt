@@ -887,6 +887,8 @@ class MainActivity : AppCompatActivity() {
     /** Zahlungserinnerung oder Mahnung zu einer überfälligen Rechnung erstellen. */
     private fun reminderDialog(inv: Invoice) {
         val td = today()
+        val kind = inv.buyer.kind.ifBlank { data.customers.firstOrNull { it.name == inv.buyer.name && it.zip == inv.buyer.zip }?.kind ?: "" }
+        val business = kind == "business"
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
         var level = if (inv.reminders.isEmpty()) 1 else 2
         val rg = android.widget.RadioGroup(this)
@@ -900,9 +902,14 @@ class MainActivity : AppCompatActivity() {
         val calcT = tv("", 13f, GOLD, true)
         val intCb = CheckBox(this).apply { text = "Verzugszinsen berechnen"; setTextColor(INK) }
         box.addView(intCb, lp(10))
-        val rateE = field(box, "Zinssatz in % pro Jahr", dec(Math.round((basisZins(td) + 9.0) * 100) / 100.0), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        box.addView(tv("Vorbelegt: Basiszinssatz ${dec(basisZins(td))} % plus 9 Prozentpunkte (gegenüber Unternehmern). Bei Verbrauchern sind es 5 Prozentpunkte. Der Basiszinssatz ändert sich zum 1.1. und 1.7., prüfe ihn auf bundesbank.de.", 12f, DIM), lp(2))
-        val feeCb = CheckBox(this).apply { text = "Pauschale 40 € berechnen (nur gegenüber Unternehmern, § 288 Abs. 5 BGB)"; setTextColor(INK) }
+        val rateE = field(box, "Zinssatz in % pro Jahr", dec(Math.round((basisZins(td) + (if (business) 9.0 else 5.0)) * 100) / 100.0), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        box.addView(tv((if (business) "Vorbelegt: Basiszinssatz ${dec(basisZins(td))} % plus 9 Prozentpunkte (Geschäftskunde). "
+            else if (kind == "consumer") "Vorbelegt: Basiszinssatz ${dec(basisZins(td))} % plus 5 Prozentpunkte (Privatkunde). "
+            else "Kundenart ist nicht festgelegt, deshalb vorbelegt: Basiszinssatz ${dec(basisZins(td))} % plus 5 Prozentpunkte. Lege die Kundenart in der Kundenakte fest. ") + "Der Basiszinssatz ändert sich zum 1.1. und 1.7., prüfe ihn auf bundesbank.de.", 12f, DIM), lp(2))
+        val feeCb = CheckBox(this).apply {
+            text = if (business) "Pauschale 40 € berechnen (§ 288 Abs. 5 BGB)" else "Pauschale 40 € (nur bei Geschäftskunden; Kundenart in der Kundenakte auf „Geschäftskunde“ stellen)"
+            setTextColor(if (business) INK else DIM); isEnabled = business
+        }
         box.addView(feeCb, lp(10))
         box.addView(calcT, lp(10))
         fun upd() {
@@ -983,6 +990,20 @@ class MainActivity : AppCompatActivity() {
         val city = field(col, "Ort", p.city)
         val country = field(col, "Land (Kürzel, z. B. DE)", p.country, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
         val vat = field(col, "USt-IdNr. (z. B. DE123456789)", p.vatId, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+        var kind = p.kind
+        if (!isCompany) {
+            col.addView(tv("Kundenart", 12f, DIM), lp(8))
+            val kindBtn = button("") { }
+            fun kindText() { kindBtn.text = "Kundenart: " + (when (kind) { "business" -> "Geschäftskunde (Unternehmer)"; "consumer" -> "Privatkunde (Verbraucher)"; else -> "nicht festgelegt" }) + "  ▾" }
+            kindText()
+            kindBtn.setOnClickListener {
+                AlertDialog.Builder(this).setTitle("Kundenart")
+                    .setItems(arrayOf("Geschäftskunde (Unternehmer)", "Privatkunde (Verbraucher)", "Nicht festgelegt")) { _, w -> kind = arrayOf("business", "consumer", "")[w]; kindText() }
+                    .setNegativeButton("Abbrechen", null).show()
+            }
+            col.addView(kindBtn, lp(2))
+            col.addView(tv("Wichtig für Mahnungen: Die Verzugspauschale von 40 € und der höhere Zinssatz gelten nur gegenüber Unternehmern.", 12f, DIM), lp(2))
+        }
         var tax: EditText? = null
         var phone: EditText? = null
         var iban: EditText? = null
@@ -1032,7 +1053,7 @@ class MainActivity : AppCompatActivity() {
                 vatId = vat.text.toString().replace(" ", "").trim(), taxNo = tax?.text?.toString()?.trim() ?: "",
                 email = mail.text.toString().trim(), phone = phone?.text?.toString()?.trim() ?: "",
                 iban = iban?.text?.toString()?.replace(" ", "")?.trim() ?: "", bic = bic?.text?.toString()?.trim() ?: "",
-                bank = bank?.text?.toString()?.trim() ?: "", leitweg = leit?.text?.toString()?.trim() ?: ""
+                bank = bank?.text?.toString()?.trim() ?: "", leitweg = leit?.text?.toString()?.trim() ?: "", kind = kind
             )
         }
     }

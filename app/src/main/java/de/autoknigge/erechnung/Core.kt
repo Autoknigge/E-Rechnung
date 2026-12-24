@@ -20,7 +20,9 @@ data class Party(
     val bic: String = "",
     val bank: String = "",
     /** Nur bei Kunden: Leitweg-ID bzw. Käuferreferenz (BT-10) */
-    val leitweg: String = ""
+    val leitweg: String = "",
+    /** Nur bei Kunden: "business" = Unternehmer, "consumer" = Verbraucher, "" = nicht festgelegt */
+    val kind: String = ""
 )
 
 data class Position(
