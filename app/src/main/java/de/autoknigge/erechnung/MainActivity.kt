@@ -397,7 +397,7 @@ class MainActivity : AppCompatActivity() {
                 c.addView(button("Mein Unternehmen", true) { company() }, lp(10))
             }
             col.addView(button("＋ Neue Rechnung", true) { editInvoice(newInvoice(false), true) }, lp(10))
-            col.addView(button("＋ Barverkauf (ohne Kundenangabe)") { editInvoice(newInvoice(false, false, true), true) }, lp(8))
+            col.addView(button("＋ Sofortverkauf (ohne Kundenangabe)") { editInvoice(newInvoice(false, false, true), true) }, lp(8))
             col.addView(button("＋ Neues Angebot") { editInvoice(newInvoice(false, true), true) }, lp(8))
             col.addView(button("＋ Neue Gutschrift") { editInvoice(newInvoice(true), true) }, lp(8))
             val td = today()
@@ -1181,8 +1181,8 @@ class MainActivity : AppCompatActivity() {
             val cc = card(col)
             cc.addView(tv("Kunde", 12f, DIM))
             val noBuyer = inv.cashSale && inv.buyer.street.isBlank()
-            val cl = tv(if (noBuyer) "Barverkauf ohne Kundenangabe (tippen, um einen Kunden zu wählen)" else if (inv.buyer.name.isBlank()) "Kunde wählen …" else inv.buyer.name + "\n" + inv.buyer.street + ", " + inv.buyer.zip + " " + inv.buyer.city, if (noBuyer) 14f else 16f, if (inv.buyer.name.isBlank()) GOLD else INK, true)
-            if (inv.cashSale) cc.addView(tv("Bis $SMALL_AMOUNT € brutto brauchst du keine Käuferangaben (Kleinbetragsrechnung), die Rechnung gibt es dann nur als PDF. Darüber sind Name und Anschrift des Kunden Pflicht.", 12f, DIM), lp(2))
+            val cl = tv(if (noBuyer) "Verkauf ohne Kundenangabe (tippen, um einen Kunden zu wählen)" else if (inv.buyer.name.isBlank()) "Kunde wählen …" else inv.buyer.name + "\n" + inv.buyer.street + ", " + inv.buyer.zip + " " + inv.buyer.city, if (noBuyer) 14f else 16f, if (inv.buyer.name.isBlank()) GOLD else INK, true)
+            if (inv.cashSale) cc.addView(tv("Gilt für Barzahlung, Karte, PayPal, Sofortüberweisung und mehr (Zahlart unten wählen). Bis $SMALL_AMOUNT € brutto brauchst du keine Käuferangaben (Kleinbetragsrechnung), die Rechnung gibt es dann nur als PDF. Darüber sind Name und Anschrift des Kunden Pflicht.", 12f, DIM), lp(2))
             cc.addView(cl, lp(4))
             val numberE = field(col, if (inv.offer) "Angebotsnummer" else if (inv.credit) "Gutschrift-Nr." else "Rechnungsnummer", inv.number)
             val refE = if (inv.credit) field(col, "Nummer der ursprünglichen Rechnung", inv.refNumber) else null
@@ -1232,7 +1232,7 @@ class MainActivity : AppCompatActivity() {
             col.addView(tv("Die Unterschrift zeichnest du einmal. Sie bleibt auf dem Handy gespeichert und ist unter „Mein Unternehmen“ änderbar.", 12f, DIM), lp(2))
 
             val paidCb = if (inv.cashSale && isNew) CheckBox(this).apply {
-                text = "Gleich als bezahlt buchen (bar kassiert)"; setTextColor(INK); isChecked = true
+                text = "Gleich als bezahlt buchen (Zahlung ist schon erfolgt)"; setTextColor(INK); isChecked = true
             } else null
             if (paidCb != null) col.addView(paidCb, lp(10))
 

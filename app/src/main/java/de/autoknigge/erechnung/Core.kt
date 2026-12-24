@@ -90,8 +90,14 @@ const val SMALL_AMOUNT = 250
 fun isSmallCashSale(inv: Invoice): Boolean = inv.cashSale && !inv.credit && !inv.offer && totals(inv).gross <= BigDecimal(SMALL_AMOUNT)
 
 val PAY_METHODS: List<Pair<String, String>> = listOf(
-    "transfer" to "Überweisung", "cash" to "Barzahlung bei Übergabe", "card" to "Kartenzahlung vor Ort"
+    "transfer" to "Überweisung", "cash" to "Barzahlung bei Übergabe", "card" to "Kartenzahlung vor Ort",
+    "instant" to "Sofortüberweisung", "paypal" to "PayPal", "other" to "Andere Online-Zahlung (Apple Pay, Google Pay …)"
 )
+
+/** Wie bezahlt wird, als Satzteil: „bar“, „per PayPal“ … */
+fun payVerb(code: String): String = when (code) {
+    "cash" -> "bar"; "card" -> "per Karte"; "instant" -> "per Sofortüberweisung"; "paypal" -> "per PayPal"; "other" -> "online"; else -> "per Überweisung"
+}
 
 fun payMethodName(code: String): String = PAY_METHODS.firstOrNull { it.first == code }?.second ?: "Überweisung"
 
@@ -286,8 +292,9 @@ fun buildXml(inv: Invoice, profile: Profile): String {
         if (s.bic.isNotBlank()) sb.append("<ram:PayeeSpecifiedCreditorFinancialInstitution><ram:BICID>${esc(s.bic.replace(" ", ""))}</ram:BICID></ram:PayeeSpecifiedCreditorFinancialInstitution>")
         sb.append("</ram:SpecifiedTradeSettlementPaymentMeans>")
     } else {
-        // 10 = Barzahlung, 48 = Bankkarte; ohne Kontoangabe (XRechnung erlaubt Konto nur bei Überweisung/Lastschrift)
-        sb.append("<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>${if (method == "cash") 10 else 48}</ram:TypeCode></ram:SpecifiedTradeSettlementPaymentMeans>")
+        // 10 = Barzahlung, 48 = Bankkarte, 68 = Online-Zahlungsdienst (PayPal, Sofortüberweisung …); ohne Kontoangabe (XRechnung erlaubt Konto nur bei Überweisung/Lastschrift)
+        val code = when (method) { "cash" -> 10; "card" -> 48; else -> 68 }
+        sb.append("<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>$code</ram:TypeCode></ram:SpecifiedTradeSettlementPaymentMeans>")
     }
     for (l in t.taxes) {
         val cat = if (inv.kleinunternehmer) "E" else if (l.rate.signum() == 0) "Z" else "S"
@@ -310,8 +317,7 @@ fun buildXml(inv: Invoice, profile: Profile): String {
     val due = inv.dueDate.ifBlank { inv.date }
     val skonto = if (skontoAmount(inv).signum() > 0) "\n#SKONTO#TAGE=${inv.skontoDays}#PROZENT=${num(bd(inv.skontoPct))}#\n" else ""
     val terms = when {
-        method == "cash" -> "Zahlbar bar bei Übergabe bzw. Fertigstellung."
-        method == "card" -> "Zahlbar per Karte vor Ort bei Übergabe bzw. Fertigstellung."
+        method != "transfer" -> "Zahlbar ${payVerb(method)} bei Übergabe bzw. Fertigstellung."
         else -> "Zahlbar bis ${due.split("-").reversed().joinToString(".")} ohne Abzug."
     }
     sb.append("<ram:SpecifiedTradePaymentTerms><ram:Description>${esc(terms)}$skonto</ram:Description>")
