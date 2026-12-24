@@ -6,6 +6,7 @@ data class VehicleData(val plate: String = "", val fin: String = "", val ez: Str
 object VehicleParser {
     private val FIN = Regex("""[A-HJ-NPR-Z0-9]{17}""")
     private val DATE = Regex("""\b(\d{2})\s?[.,]\s?(\d{2})\s?[.,]\s?((?:19|20)\d{2})\b""")
+    private val DATE2 = Regex("""(?<!\d)(\d{2})\s?[.,]\s?(\d{2})\s?[.,]?\s?((?:19|20)\d{2})(?!\d)""")
     private val PLATE = Regex("""(?<![A-Z0-9])([A-ZÄÖÜ]{1,3})\s?[-–]?\s?([A-Z]{1,2})\s?[-–]?\s?(\d{1,4})\s?([EH])?(?![A-Z0-9])""")
     private val MAKE_LABEL = Regex("""(?i)(?:\bD\s?[.,]?\s?1\b|\bMarke\b|\bHersteller\b)\s*[:.\-]?\s*(.*)""")
     private val MODEL_LABEL = Regex("""(?i)(?:\bD\s?[.,]?\s?3\b|Handelsbezeichnung)\s*[:.\-]?\s*(.*)""")
@@ -13,15 +14,17 @@ object VehicleParser {
 
     private val CODES = setOf("A","AA","AB","AC","AE","AIC","AK","AM","AN","AP","AS","AUR","AW","AZ","B","BA","BAD","BB","BC","BI","BIR","BIT","BL","BM","BN","BO","BOR","BOT","BRA","BS","BT","BZ","C","CA","CB","CE","CHA","CLP","CO","COC","COE","CUX","CW","D","DA","DAH","DAN","DAU","DB","DD","DE","DEG","DEL","DGF","DH","DL","DLG","DN","DO","DON","DU","DÜW","E","EA","EBE","ED","EF","EI","EL","EM","EMD","EMS","EN","ER","ERB","ES","ESW","EU","F","FB","FD","FDS","FF","FG","FL","FN","FO","FR","FRG","FS","FT","FÜ","G","GAP","GE","GER","GF","GG","GI","GL","GM","GN","GOA","GP","GR","GS","GT","GÜ","GZ","H","HA","HAL","HAM","HAS","HB","HBN","HD","HDH","HE","HEF","HEI","HEL","HER","HF","HG","HH","HI","HL","HM","HN","HO","HOL","HOM","HP","HR","HRO","HS","HSK","HST","HU","HV","HVL","HX","HZ","IGB","IK","IL","IN","IZ","J","JL","K","KA","KB","KC","KE","KEH","KF","KG","KH","KI","KL","KLE","KM","KN","KO","KR","KS","KT","KU","KÜN","KW","KYF","L","LA","LAU","LB","LD","LDK","LDS","LER","LEV","LG","LI","LIF","LIP","LL","LM","LÖ","LOS","LU","LWL","M","MA","MB","MD","ME","MEI","MG","MH","MI","MIL","MK","MKK","ML","MM","MN","MOL","MOS","MQ","MR","MS","MSP","MST","MTK","MÜ","MÜR","MW","MYK","MZ","MZG","N","NB","ND","NDH","NE","NEA","NEB","NES","NEU","NF","NI","NK","NM","NMS","NOH","NOM","NR","NU","NVP","NW","NWM","OA","OAL","OB","OD","OE","OF","OG","OH","OHA","OHV","OHZ","OK","OL","OPR","OS","OSL","OVL","OZ","P","PA","PAF","PAN","PB","PCH","PE","PF","PI","PIR","PL","PLÖ","PM","PN","PR","PS","R","RA","RD","RE","REG","RG","RH","RL","RO","ROW","RP","RPL","RS","RT","RU","RV","RW","RZ","S","SB","SBK","SC","SDL","SE","SG","SH","SHA","SHG","SI","SIG","SIM","SK","SL","SLF","SLK","SLS","SM","SN","SO","SOK","SON","SP","SPN","SR","ST","STA","STD","SU","SÜW","SW","SWA","SZ","TBB","TF","TG","THL","TIR","TO","TÖL","TR","TS","TÜ","TUT","UE","UH","UL","UM","UN","V","VB","VEC","VER","VIE","VK","VR","VS","W","WAF","WAK","WB","WE","WEN","WES","WF","WHV","WI","WIL","WL","WM","WN","WND","WO","WOB","WST","WT","WTM","WUG","WUN","WÜ","WW","WZL","Y","Z","ZI","ZW")
 
-    private fun clean(s: String) = s.trim().trim(':', '.', '-', ' ').replace(Regex("""\s+"""), " ")
+    private fun unglue(s: String) = s.replace(Regex("""^[a-zäöüß]{2,3}(?=[A-ZÄÖÜ])"""), "")
+    private fun clean(s: String) = unglue(s.trim()).trim(':', '.', '-', ' ').replace(Regex("""\s+"""), " ")
 
     fun parse(text: String): VehicleData {
         val segs = text.lines().flatMap { it.split(Regex("""\s{2,}""")) }.map { it.trim() }.filter { it.isNotEmpty() }
         val kz = segs.indexOfFirst { it.contains("kennzeichen", true) }
         val zb = segs.indexOfFirst { it.contains("bescheinigung", true) }
-        val prefRev = kz >= 0 && zb >= 0 && kz < zb
+        val prefRev = (kz >= 0 && zb >= 0 && kz < zb) || (zb > segs.size * 0.6)
         val a = parseWith(text, false); val b = parseWith(text, true)
-        return when { count(b) > count(a) -> b; count(a) > count(b) -> a; prefRev -> b; else -> a }
+        fun q(v: VehicleData) = count(v) + (if (v.make.trim().contains(" ")) 1 else 0)
+        return when { q(b) > q(a) -> b; q(a) > q(b) -> a; prefRev -> b; else -> a }
     }
 
     private fun parseWith(text: String, rev: Boolean): VehicleData {
@@ -59,8 +62,8 @@ object VehicleParser {
             val cs = ArrayList<Cand>()
             for (i in lines.indices) {
                 val l = lines[i]
-                if (l.contains('*') || Regex("""(?i)zulässig|zulassig|emission|\btag\b|ausgewiesen|datum""").containsMatchIn(l)) continue
-                for (m in DATE.findAll(l)) {
+                if (l.contains('*') || Regex("""(?i)zul.{1,2}ssig|emission|\btag\b|ausgewiesen|datum|richtlinie|ausn\b|\bart\b""").containsMatchIn(l)) continue
+                for (m in DATE2.findAll(l)) {
                     val d = m.groupValues[1].toInt(); val mo = m.groupValues[2].toInt(); val y = m.groupValues[3].toInt()
                     if (d in 1..31 && mo in 1..12 && y in 1950..2100) cs.add(Cand(i, y, mo, d))
                 }
@@ -75,9 +78,11 @@ object VehicleParser {
             for (dlt in listOf(1, -1, 2, -2, 3, -3)) {
                 val l = up.getOrNull(ezIdx + dlt) ?: continue
                 if (DATE.containsMatchIn(l)) continue
-                val m = Regex("""(?<![A-Z0-9.,/])(\d{4})(?![A-Z0-9.,/])""").find(l.replace(Regex("""\b[A-Z]\b"""), " ")) ?: continue
+                val m = Regex("""(?<![A-Z0-9.,/])(\d{4})(?!\d)(?![.,/]\d)\s?([A-Z]{3})?""").find(l.replace(Regex("""\b[A-Z]\b"""), " ")) ?: continue
                 if (m.groupValues[1].startsWith("19") || m.groupValues[1].startsWith("20") && dlt < -2) continue
-                hsn = m.groupValues[1]; break
+                hsn = m.groupValues[1]
+                m.groupValues[2].takeIf { it.length == 3 && it.toSet().size > 1 }?.let { tsn = it }
+                break
             }
         }
 
@@ -248,7 +253,7 @@ object VehicleParser {
         var code = ""
         for (i in lines.indices) if (Regex("""(?i)\bD\s?[.,]?\s?1\b""").containsMatchIn(lines[i])) {
             val nxt = lines.drop(i + 1).take(2).map { clean(it.replace(Regex("""^(?i)D\s?[.,]?\s?2\b\s*[:.\-]?"""), "")) }
-            code = nxt.firstOrNull { it.length in 1..8 && it.none { c -> c == ' ' } && !STOP.containsMatchIn(it) && it.any { c -> c.isLetterOrDigit() } && !it.equals(model, true) }.orEmpty()
+            code = nxt.firstOrNull { it.length in 2..4 && it.any { c -> c.isDigit() } && it.any { c -> c.isLetter() } && it.none { c -> c == ' ' } && !STOP.containsMatchIn(it) && it.any { c -> c.isLetterOrDigit() } && !it.equals(model, true) }.orEmpty()
             break
         }
         val full = (listOf(make, model).filter { it.isNotBlank() }.joinToString(" ") + (if (code.isNotBlank() && make.isNotBlank()) " ($code)" else "")).take(60)
