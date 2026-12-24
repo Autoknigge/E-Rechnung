@@ -397,6 +397,7 @@ class MainActivity : AppCompatActivity() {
                 c.addView(button("Mein Unternehmen", true) { company() }, lp(10))
             }
             col.addView(button("＋ Neue Rechnung", true) { editInvoice(newInvoice(false), true) }, lp(10))
+            col.addView(button("＋ Barverkauf (ohne Kundenangabe)") { editInvoice(newInvoice(false, false, true), true) }, lp(8))
             col.addView(button("＋ Neues Angebot") { editInvoice(newInvoice(false, true), true) }, lp(8))
             col.addView(button("＋ Neue Gutschrift") { editInvoice(newInvoice(true), true) }, lp(8))
             val td = today()
@@ -845,12 +846,13 @@ class MainActivity : AppCompatActivity() {
         return free ?: (base + (max + 1).toString().padStart(3, '0'))
     }
 
-    private fun newInvoice(credit: Boolean, offer: Boolean = false): Invoice {
+    private fun newInvoice(credit: Boolean, offer: Boolean = false, cashSale: Boolean = false): Invoice {
         val d = today()
         return Invoice(
+            cashSale = cashSale, buyer = if (cashSale) Party(name = "Barverkauf") else Party(),
             number = nextNumber(credit, offer), date = d, serviceDate = d, dueDate = plusDays(d, if (offer) 30 else data.payDays),
             seller = data.company, kleinunternehmer = data.kleinunternehmer, credit = credit, offer = offer,
-            payMethod = data.payMethod,
+            payMethod = if (cashSale) "cash" else data.payMethod,
             skontoPct = if (credit) 0.0 else data.skontoPct, skontoDays = if (credit || data.skontoPct <= 0.0) 0 else data.skontoDays,
             sign = offer && data.signature.isNotBlank()
         )
@@ -1178,7 +1180,9 @@ class MainActivity : AppCompatActivity() {
         }) { col ->
             val cc = card(col)
             cc.addView(tv("Kunde", 12f, DIM))
-            val cl = tv(if (inv.buyer.name.isBlank()) "Kunde wählen …" else inv.buyer.name + "\n" + inv.buyer.street + ", " + inv.buyer.zip + " " + inv.buyer.city, 16f, if (inv.buyer.name.isBlank()) GOLD else INK, true)
+            val noBuyer = inv.cashSale && inv.buyer.street.isBlank()
+            val cl = tv(if (noBuyer) "Barverkauf ohne Kundenangabe (tippen, um einen Kunden zu wählen)" else if (inv.buyer.name.isBlank()) "Kunde wählen …" else inv.buyer.name + "\n" + inv.buyer.street + ", " + inv.buyer.zip + " " + inv.buyer.city, if (noBuyer) 14f else 16f, if (inv.buyer.name.isBlank()) GOLD else INK, true)
+            if (inv.cashSale) cc.addView(tv("Bis $SMALL_AMOUNT € brutto brauchst du keine Käuferangaben (Kleinbetragsrechnung), die Rechnung gibt es dann nur als PDF. Darüber sind Name und Anschrift des Kunden Pflicht.", 12f, DIM), lp(2))
             cc.addView(cl, lp(4))
             val numberE = field(col, if (inv.offer) "Angebotsnummer" else if (inv.credit) "Gutschrift-Nr." else "Rechnungsnummer", inv.number)
             val refE = if (inv.credit) field(col, "Nummer der ursprünglichen Rechnung", inv.refNumber) else null
@@ -1226,6 +1230,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             col.addView(tv("Die Unterschrift zeichnest du einmal. Sie bleibt auf dem Handy gespeichert und ist unter „Mein Unternehmen“ änderbar.", 12f, DIM), lp(2))
+
+            val paidCb = if (inv.cashSale && isNew) CheckBox(this).apply {
+                text = "Gleich als bezahlt buchen (bar kassiert)"; setTextColor(INK); isChecked = true
+            } else null
+            if (paidCb != null) col.addView(paidCb, lp(10))
 
             fun collect(): Invoice {
                 val sp = numOf(skE).coerceIn(0.0, 100.0)
@@ -1318,6 +1327,10 @@ class MainActivity : AppCompatActivity() {
                 val i = data.invoices.indexOfFirst { it.id == withDue.id }
                 if (i >= 0) data.invoices[i] = withDue else data.invoices.add(withDue)
                 data.freeNumbers.remove(withDue.number)
+                if (paidCb?.isChecked == true && withDue.payments.isEmpty()) {
+                    val k = data.invoices.indexOfFirst { it.id == withDue.id }
+                    if (k >= 0) data.invoices[k] = withDue.copy(payments = listOf(Payment(today(), totals(withDue).gross.toDouble())), paid = true)
+                }
                 if (withDue.offerRef.isNotBlank()) data.invoices.indexOfFirst { it.offer && it.number == withDue.offerRef }
                     .let { k -> if (k >= 0) data.invoices[k] = data.invoices[k].copy(convertedTo = withDue.number) }
                 persist(); backStack.clear(); viewInvoice(withDue)
@@ -1523,12 +1536,15 @@ class MainActivity : AppCompatActivity() {
             val probs = problems(inv)
             if (probs.isNotEmpty()) {
                 val pc = card(col)
-                pc.addView(tv(if (inv.offer) "Das fehlt noch für das Angebot:" else "Das fehlt noch für eine gültige E-Rechnung:", 14f, BAD, true))
+                pc.addView(tv(if (inv.offer) "Das fehlt noch für das Angebot:" else if (inv.cashSale) "Das fehlt noch für die Rechnung:" else "Das fehlt noch für eine gültige E-Rechnung:", 14f, BAD, true))
                 probs.forEach { pc.addView(tv("• $it", 14f, BAD), lp(3)) }
                 pc.addView(button(docName(inv) + " bearbeiten", true) { backStack.clear(); editInvoice(inv, false) }, lp(10))
                 pc.addView(button("Mein Unternehmen ergänzen") { company() }, lp(8))
             } else if (inv.offer) {
                 col.addView(button("Angebot als PDF senden", true) { export(inv, null) }, lp(10))
+            } else if (isSmallCashSale(inv)) {
+                col.addView(tv("Kleinbetragsrechnung bis $SMALL_AMOUNT €: keine Käuferangaben nötig, nur als PDF.", 14f, GOOD), lp(10))
+                col.addView(button("Rechnung als PDF senden", true) { export(inv, null) }, lp(10))
             } else {
                 col.addView(tv("Alle Pflichtangaben sind vorhanden.", 14f, GOOD), lp(10))
                 col.addView(button("XRechnung (XML) senden", true) { export(inv, Profile.XRECHNUNG) }, lp(10))

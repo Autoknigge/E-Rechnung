@@ -79,8 +79,15 @@ data class Invoice(
     /** Zahlart: transfer = Überweisung, cash = Barzahlung bei Übergabe, card = Kartenzahlung vor Ort */
     val payMethod: String = "transfer",
     /** Verschickte Zahlungserinnerungen/Mahnungen: "yyyy-MM-dd|Stufe" (1 = Zahlungserinnerung, 2 = Mahnung) */
-    val reminders: List<String> = emptyList()
+    val reminders: List<String> = emptyList(),
+    /** Barverkauf ohne Kundenangabe (Kleinbetragsrechnung bis 250 € brutto, § 33 UStDV): nur als PDF, ohne Käuferdaten */
+    val cashSale: Boolean = false
 )
+
+const val SMALL_AMOUNT = 250
+
+/** Kleinbetragsrechnung: Barverkauf bis 250 € brutto, bei dem keine Käuferangaben nötig sind. */
+fun isSmallCashSale(inv: Invoice): Boolean = inv.cashSale && !inv.credit && !inv.offer && totals(inv).gross <= BigDecimal(SMALL_AMOUNT)
 
 val PAY_METHODS: List<Pair<String, String>> = listOf(
     "transfer" to "Überweisung", "cash" to "Barzahlung bei Übergabe", "card" to "Kartenzahlung vor Ort"
@@ -170,13 +177,14 @@ fun problems(inv: Invoice): List<String> {
     if (inv.credit && inv.refNumber.isBlank()) out += "Gutschrift: Nummer der ursprünglichen Rechnung fehlt"
     if (inv.date.isBlank()) out += if (inv.offer) "Angebotsdatum fehlt" else "Rechnungsdatum fehlt"
     if (s.name.isBlank() || s.street.isBlank() || s.zip.isBlank() || s.city.isBlank()) out += "Absender: Name und Anschrift fehlen"
-    if (!inv.offer) {
+    if (!inv.offer && !isSmallCashSale(inv)) {
         if (s.vatId.isBlank() && s.taxNo.isBlank()) out += "Absender: Steuernummer oder USt-IdNr. fehlt"
         if (s.email.isBlank()) out += "Absender: E-Mail fehlt"
         if (s.phone.isBlank()) out += "Absender: Telefon fehlt"
         if (s.iban.isBlank() && (inv.payMethod == "transfer" || inv.credit)) out += "Absender: IBAN fehlt"
     }
-    if (b.name.isBlank() || b.street.isBlank() || b.zip.isBlank() || b.city.isBlank()) out += "Kunde: Name und Anschrift fehlen"
+    if (!isSmallCashSale(inv) && (b.name.isBlank() || b.street.isBlank() || b.zip.isBlank() || b.city.isBlank())) out += "Kunde: Name und Anschrift fehlen" +
+        (if (inv.cashSale) " (bei Barverkäufen über $SMALL_AMOUNT € brutto Pflicht)" else "")
     if (inv.positions.isEmpty()) out += "Keine Position"
     if (inv.positions.any { it.desc.isBlank() }) out += "Eine Position hat keine Beschreibung"
     return out
