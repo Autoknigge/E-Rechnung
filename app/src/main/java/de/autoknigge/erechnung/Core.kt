@@ -302,8 +302,10 @@ fun buildXml(inv: Invoice, profile: Profile): String {
         sb.append("</ram:SpecifiedTradeSettlementPaymentMeans>")
     } else {
         // 10 = Barzahlung, 48 = Bankkarte, 54 = Kreditkarte, 68 = Online-Zahlungsdienst (PayPal, Sofortüberweisung …); ohne Kontoangabe (XRechnung erlaubt Konto nur bei Überweisung/Lastschrift)
-        val code = when (method) { "cash" -> 10; "card" -> 48; "credit" -> 54; else -> 68 }
-        sb.append("<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>$code</ram:TypeCode></ram:SpecifiedTradeSettlementPaymentMeans>")
+        // Karte (48/54) verlangt in XRechnung zwingend Kartendaten (BR-DE-24) – die haben wir nicht, daher 1 = „nicht definiert“ mit Klartext
+        val code = when (method) { "cash" -> 10; "card", "credit" -> 1; else -> 68 }
+        val info = if (code == 1) "<ram:Information>${esc(payMethodName(method))}</ram:Information>" else ""
+        sb.append("<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>$code</ram:TypeCode>$info</ram:SpecifiedTradeSettlementPaymentMeans>")
     }
     for (l in t.taxes) {
         val cat = if (inv.kleinunternehmer) "E" else if (l.rate.signum() == 0) "Z" else "S"
