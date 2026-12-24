@@ -25,6 +25,8 @@ class Data(
     /** Standard-Skonto für neue Rechnungen (0 = keines) */
     var skontoPct: Double = 0.0,
     var skontoDays: Int = 14,
+    /** Standard-Zahlart für neue Rechnungen */
+    var payMethod: String = "transfer",
     /** Nummern gelöschter Entwürfe, die neu vergeben werden dürfen */
     var freeNumbers: MutableList<String> = mutableListOf()
 )
@@ -89,7 +91,7 @@ object Store {
         put("offer", i.offer); put("offerRef", i.offerRef); put("convertedTo", i.convertedTo)
         put("discountPct", i.discountPct); put("skontoPct", i.skontoPct); put("skontoDays", i.skontoDays)
         put("payments", JSONArray().apply { i.payments.forEach { p -> put(JSONObject().put("date", p.date).put("amount", p.amount).put("discount", p.discount)) } })
-        put("sign", i.sign); put("custSig", i.custSig); put("custSigDate", i.custSigDate)
+        put("payMethod", i.payMethod); put("sign", i.sign); put("custSig", i.custSig); put("custSigDate", i.custSigDate)
     }
 
     private fun invFrom(o: JSONObject): Invoice {
@@ -107,7 +109,8 @@ object Store {
             offer = o.optBoolean("offer"), offerRef = o.optString("offerRef"), convertedTo = o.optString("convertedTo"),
             discountPct = o.optDouble("discountPct", 0.0), skontoPct = o.optDouble("skontoPct", 0.0), skontoDays = o.optInt("skontoDays", 0),
             payments = (o.optJSONArray("payments") ?: JSONArray()).let { a -> (0 until a.length()).map { k -> a.getJSONObject(k).let { p -> Payment(p.optString("date"), p.optDouble("amount", 0.0), p.optDouble("discount", 0.0)) } } },
-            sign = o.optBoolean("sign"), custSig = o.optString("custSig"), custSigDate = o.optString("custSigDate")
+            sign = o.optBoolean("sign"), custSig = o.optString("custSig"), custSigDate = o.optString("custSigDate"),
+            payMethod = o.optString("payMethod", "transfer").ifBlank { "transfer" }
         )
     }
 
@@ -116,7 +119,7 @@ object Store {
         put("customers", JSONArray().apply { d.customers.forEach { put(partyToJson(it)) } })
         put("invoices", JSONArray().apply { d.invoices.forEach { put(invToJson(it)) } })
         put("prefix", d.prefix); put("kleinunternehmer", d.kleinunternehmer); put("payDays", d.payDays)
-        put("catalog", catToJson(d.catalog)); put("defaultVat", d.defaultVat); put("autoCatalog", d.autoCatalog); put("catalogName", d.catalogName); put("signature", d.signature); put("skontoPct", d.skontoPct); put("skontoDays", d.skontoDays); put("freeNumbers", JSONArray().apply { d.freeNumbers.forEach { put(it) } })
+        put("catalog", catToJson(d.catalog)); put("defaultVat", d.defaultVat); put("autoCatalog", d.autoCatalog); put("catalogName", d.catalogName); put("signature", d.signature); put("skontoPct", d.skontoPct); put("skontoDays", d.skontoDays); put("payMethod", d.payMethod); put("freeNumbers", JSONArray().apply { d.freeNumbers.forEach { put(it) } })
     }.toString()
 
     fun catToJson(l: List<CatItem>) = JSONArray().apply {
@@ -155,7 +158,7 @@ object Store {
             invoices = (0 until iv.length()).map { invFrom(iv.getJSONObject(it)) }.toMutableList(),
             prefix = o.optString("prefix", "RE-"), kleinunternehmer = o.optBoolean("kleinunternehmer"), payDays = o.optInt("payDays", 14),
             catalog = catFrom(o.optJSONArray("catalog")), defaultVat = o.optDouble("defaultVat", 19.0), autoCatalog = o.optBoolean("autoCatalog", true), catalogName = o.optString("catalogName", ""),
-            signature = o.optString("signature", ""), skontoPct = o.optDouble("skontoPct", 0.0), skontoDays = o.optInt("skontoDays", 14),
+            signature = o.optString("signature", ""), skontoPct = o.optDouble("skontoPct", 0.0), skontoDays = o.optInt("skontoDays", 14), payMethod = o.optString("payMethod", "transfer").ifBlank { "transfer" },
             freeNumbers = (o.optJSONArray("freeNumbers") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) }.toMutableList() }
         )
     } catch (e: Exception) { null }

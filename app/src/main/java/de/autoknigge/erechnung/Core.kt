@@ -73,8 +73,16 @@ data class Invoice(
     val sign: Boolean = false,
     /** Unterschrift des Kunden (Annahme des Angebots), PNG als Base64 */
     val custSig: String = "",
-    val custSigDate: String = ""
+    val custSigDate: String = "",
+    /** Zahlart: transfer = Überweisung, cash = Barzahlung bei Übergabe, card = Kartenzahlung vor Ort */
+    val payMethod: String = "transfer"
 )
+
+val PAY_METHODS: List<Pair<String, String>> = listOf(
+    "transfer" to "Überweisung", "cash" to "Barzahlung bei Übergabe", "card" to "Kartenzahlung vor Ort"
+)
+
+fun payMethodName(code: String): String = PAY_METHODS.firstOrNull { it.first == code }?.second ?: "Überweisung"
 
 val UNITS: List<Pair<String, String>> = listOf(
     "C62" to "Stück", "HUR" to "Stunde", "DAY" to "Tag", "LS" to "Pauschale", "SET" to "Satz",
@@ -129,7 +137,7 @@ fun plusDaysIso(iso: String, days: Int): String = isoDate(iso)?.plusDays(days.to
 
 /** Skonto-Betrag in Euro (auf den Bruttobetrag), 0 wenn keines vereinbart ist. */
 fun skontoAmount(inv: Invoice): BigDecimal =
-    if (inv.skontoPct > 0.0 && inv.skontoDays > 0 && !inv.credit) r2(totals(inv).gross.multiply(bd(inv.skontoPct)).divide(BigDecimal(100))) else BigDecimal.ZERO
+    if (inv.skontoPct > 0.0 && inv.skontoDays > 0 && !inv.credit && inv.payMethod == "transfer") r2(totals(inv).gross.multiply(bd(inv.skontoPct)).divide(BigDecimal(100))) else BigDecimal.ZERO
 
 fun skontoUntil(inv: Invoice): String = plusDaysIso(inv.date, inv.skontoDays)
 
@@ -162,7 +170,7 @@ fun problems(inv: Invoice): List<String> {
         if (s.vatId.isBlank() && s.taxNo.isBlank()) out += "Absender: Steuernummer oder USt-IdNr. fehlt"
         if (s.email.isBlank()) out += "Absender: E-Mail fehlt"
         if (s.phone.isBlank()) out += "Absender: Telefon fehlt"
-        if (s.iban.isBlank()) out += "Absender: IBAN fehlt"
+        if (s.iban.isBlank() && (inv.payMethod == "transfer" || inv.credit)) out += "Absender: IBAN fehlt"
     }
     if (b.name.isBlank() || b.street.isBlank() || b.zip.isBlank() || b.city.isBlank()) out += "Kunde: Name und Anschrift fehlen"
     if (inv.positions.isEmpty()) out += "Keine Position"
@@ -258,11 +266,17 @@ fun buildXml(inv: Invoice, profile: Profile): String {
     sb.append("<ram:ApplicableHeaderTradeSettlement>")
     sb.append("<ram:PaymentReference>${esc(inv.number)}</ram:PaymentReference>")
     sb.append("<ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>")
-    sb.append("<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>58</ram:TypeCode>")
-    sb.append("<ram:PayeePartyCreditorFinancialAccount><ram:IBANID>${esc(s.iban.replace(" ", ""))}</ram:IBANID>")
-    sb.append("</ram:PayeePartyCreditorFinancialAccount>")
-    if (s.bic.isNotBlank()) sb.append("<ram:PayeeSpecifiedCreditorFinancialInstitution><ram:BICID>${esc(s.bic.replace(" ", ""))}</ram:BICID></ram:PayeeSpecifiedCreditorFinancialInstitution>")
-    sb.append("</ram:SpecifiedTradeSettlementPaymentMeans>")
+    val method = if (inv.credit) "transfer" else inv.payMethod
+    if (method == "transfer") {
+        sb.append("<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>58</ram:TypeCode>")
+        sb.append("<ram:PayeePartyCreditorFinancialAccount><ram:IBANID>${esc(s.iban.replace(" ", ""))}</ram:IBANID>")
+        sb.append("</ram:PayeePartyCreditorFinancialAccount>")
+        if (s.bic.isNotBlank()) sb.append("<ram:PayeeSpecifiedCreditorFinancialInstitution><ram:BICID>${esc(s.bic.replace(" ", ""))}</ram:BICID></ram:PayeeSpecifiedCreditorFinancialInstitution>")
+        sb.append("</ram:SpecifiedTradeSettlementPaymentMeans>")
+    } else {
+        // 10 = Barzahlung, 48 = Bankkarte; ohne Kontoangabe (XRechnung erlaubt Konto nur bei Überweisung/Lastschrift)
+        sb.append("<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>${if (method == "cash") 10 else 48}</ram:TypeCode></ram:SpecifiedTradeSettlementPaymentMeans>")
+    }
     for (l in t.taxes) {
         val cat = if (inv.kleinunternehmer) "E" else if (l.rate.signum() == 0) "Z" else "S"
         sb.append("<ram:ApplicableTradeTax><ram:CalculatedAmount>${num(l.tax)}</ram:CalculatedAmount><ram:TypeCode>VAT</ram:TypeCode>")
@@ -283,7 +297,12 @@ fun buildXml(inv: Invoice, profile: Profile): String {
     }
     val due = inv.dueDate.ifBlank { inv.date }
     val skonto = if (skontoAmount(inv).signum() > 0) "\n#SKONTO#TAGE=${inv.skontoDays}#PROZENT=${num(bd(inv.skontoPct))}#\n" else ""
-    sb.append("<ram:SpecifiedTradePaymentTerms><ram:Description>Zahlbar bis ${esc(due.split("-").reversed().joinToString("."))} ohne Abzug.$skonto</ram:Description>")
+    val terms = when {
+        method == "cash" -> "Zahlbar bar bei Übergabe bzw. Fertigstellung."
+        method == "card" -> "Zahlbar per Karte vor Ort bei Übergabe bzw. Fertigstellung."
+        else -> "Zahlbar bis ${due.split("-").reversed().joinToString(".")} ohne Abzug."
+    }
+    sb.append("<ram:SpecifiedTradePaymentTerms><ram:Description>${esc(terms)}$skonto</ram:Description>")
     sb.append("<ram:DueDateDateTime><udt:DateTimeString format=\"102\">${d8(due)}</udt:DateTimeString></ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms>")
     sb.append("<ram:SpecifiedTradeSettlementHeaderMonetarySummation>")
     sb.append("<ram:LineTotalAmount>${num(t.lineSum)}</ram:LineTotalAmount>")
@@ -303,7 +322,7 @@ fun buildXml(inv: Invoice, profile: Profile): String {
 fun epcPayload(inv: Invoice): String? {
     val iban = inv.seller.iban.replace(" ", "").uppercase()
     val total = totals(inv).gross
-    if (inv.credit || inv.offer || iban.isBlank() || total.signum() <= 0 || inv.seller.name.isBlank()) return null
+    if (inv.credit || inv.offer || inv.payMethod != "transfer" || iban.isBlank() || total.signum() <= 0 || inv.seller.name.isBlank()) return null
     val name = inv.seller.name.take(70)
     val purpose = ("Rechnung " + inv.number).take(140)
     return listOf(

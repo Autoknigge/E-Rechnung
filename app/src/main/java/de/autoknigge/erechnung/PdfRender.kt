@@ -35,8 +35,8 @@ object PdfRender {
         val sk = skontoAmount(inv)
         if (sk.signum() <= 0) return null
         val pct = qtyText(inv.skontoPct)
-        return if (inv.offer) "Bei Zahlung der Rechnung innerhalb von ${inv.skontoDays} Tagen nach Rechnungsdatum gewähren wir $pct % Skonto."
-        else "Bei Zahlung bis ${fmtDate(skontoUntil(inv))} gewähren wir $pct % Skonto (${money(sk)} €). Zu zahlen sind dann ${money(totals(inv).gross.subtract(sk))} €."
+        return if (inv.offer) "Bei Zahlung der Rechnung per Überweisung innerhalb von ${inv.skontoDays} Tagen nach Rechnungsdatum gewähren wir $pct % Skonto."
+        else "Bei Zahlung per Überweisung bis ${fmtDate(skontoUntil(inv))} gewähren wir $pct % Skonto (${money(sk)} €). Zu zahlen sind dann ${money(totals(inv).gross.subtract(sk))} €."
     }
 
     fun render(inv: Invoice, logo: android.graphics.Bitmap? = null, sig: android.graphics.Bitmap? = null): ByteArray {
@@ -102,7 +102,9 @@ object PdfRender {
             kv("Datum", fmtDate(inv.date))
             if (!inv.offer) kv("Leistungsdatum", fmtDate(inv.serviceDate.ifBlank { inv.date }))
             if (inv.offer) kv("Gültig bis", fmtDate(inv.dueDate.ifBlank { inv.date }))
-            else if (inv.credit) kv("zu Rechnung", inv.refNumber) else kv("Zahlbar bis", fmtDate(inv.dueDate.ifBlank { inv.date }))
+            else if (inv.credit) kv("zu Rechnung", inv.refNumber)
+            else if (inv.payMethod == "transfer") kv("Zahlbar bis", fmtDate(inv.dueDate.ifBlank { inv.date }))
+            else kv("Zahlart", payMethodName(inv.payMethod))
             if (inv.offerRef.isNotBlank()) kv("Angebot", inv.offerRef)
             kv("Referenz", inv.buyerRef.ifBlank { inv.buyer.leitweg })
             kv("Bestellnr.", inv.orderRef)
@@ -161,7 +163,15 @@ object PdfRender {
         if (inv.note.isNotBlank()) notes += inv.note.trim()
         if (inv.offer) notes += "Dieses Angebot ist gültig bis ${fmtDate(inv.dueDate.ifBlank { inv.date })}."
         skontoLine(inv)?.let { notes += it }
-        if (!inv.credit && !inv.offer) notes += "Bitte überweisen Sie den Betrag bis ${fmtDate(inv.dueDate.ifBlank { inv.date })} unter Angabe der Rechnungsnummer auf das unten genannte Konto."
+        if (!inv.credit && !inv.offer) {
+            val paidNow = payState(inv) == 2 && inv.payments.isNotEmpty()
+            val last = inv.payments.lastOrNull()?.date.orEmpty()
+            when (inv.payMethod) {
+                "cash" -> notes += if (paidNow) "Der Betrag wurde am ${fmtDate(last)} bar bezahlt. Vielen Dank." else "Zahlung bar bei Übergabe bzw. Fertigstellung."
+                "card" -> notes += if (paidNow) "Der Betrag wurde am ${fmtDate(last)} per Karte bezahlt. Vielen Dank." else "Zahlung per Karte vor Ort bei Übergabe bzw. Fertigstellung."
+                else -> notes += "Bitte überweisen Sie den Betrag bis ${fmtDate(inv.dueDate.ifBlank { inv.date })} unter Angabe der Rechnungsnummer auf das unten genannte Konto."
+            }
+        }
         for (n in notes) {
             for (part in n.split("\n")) {
                 var cur = ""

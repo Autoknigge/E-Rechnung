@@ -689,7 +689,8 @@ class MainActivity : AppCompatActivity() {
         return Invoice(
             number = nextNumber(credit, offer), date = d, serviceDate = d, dueDate = plusDays(d, if (offer) 30 else data.payDays),
             seller = data.company, kleinunternehmer = data.kleinunternehmer, credit = credit, offer = offer,
-            skontoPct = if (credit) 0.0 else data.skontoPct, skontoDays = if (credit || data.skontoPct <= 0.0) 0 else data.skontoDays,
+            payMethod = data.payMethod,
+            skontoPct = if (credit || data.payMethod != "transfer") 0.0 else data.skontoPct, skontoDays = if (credit || data.skontoPct <= 0.0 || data.payMethod != "transfer") 0 else data.skontoDays,
             sign = offer && data.signature.isNotBlank()
         )
     }
@@ -833,7 +834,16 @@ class MainActivity : AppCompatActivity() {
                 text = "Kleinunternehmer (§ 19 UStG): keine Umsatzsteuer ausweisen"; setTextColor(INK); isChecked = data.kleinunternehmer
             }
             col.addView(klein, lp(12))
-            col.addView(tv("Skonto (Standard für neue Rechnungen)", 15f, GOLD, true), lp(16))
+            col.addView(tv("Zahlart und Skonto (Standard für neue Rechnungen)", 15f, GOLD, true), lp(16))
+            val pmBtn = button("") { }
+            fun pmText() { pmBtn.text = "Standard-Zahlart: " + payMethodName(data.payMethod) + "  ▾" }
+            pmText()
+            pmBtn.setOnClickListener {
+                AlertDialog.Builder(this).setTitle("Standard-Zahlart für neue Rechnungen")
+                    .setItems(PAY_METHODS.map { it.second }.toTypedArray()) { _, w -> data.payMethod = PAY_METHODS[w].first; persist(); pmText() }
+                    .setNegativeButton("Abbrechen", null).show()
+            }
+            col.addView(pmBtn, lp(12))
             val skP = field(col, "Skonto in % (leer = keines)", if (data.skontoPct > 0.0) dec(data.skontoPct) else "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
             val skD = field(col, "bei Zahlung innerhalb von … Tagen", data.skontoDays.toString(), InputType.TYPE_CLASS_NUMBER)
             fun keep() {
@@ -925,7 +935,15 @@ class MainActivity : AppCompatActivity() {
             val refE = if (inv.credit) field(col, "Nummer der ursprünglichen Rechnung", inv.refNumber) else null
             val dateE = dateField(col, if (inv.offer) "Angebotsdatum" else "Rechnungsdatum", inv.date)
             val svcE = if (!inv.offer) dateField(col, "Leistungsdatum", inv.serviceDate.ifBlank { inv.date }) else null
-            val dueE = if (!inv.credit) dateField(col, if (inv.offer) "Gültig bis" else "Zahlbar bis", inv.dueDate.ifBlank { plusDays(inv.date, if (inv.offer) 30 else data.payDays) }) else null
+            var method = inv.payMethod
+            val methodBtn = if (!inv.credit) button("") { } else null
+            if (methodBtn != null) {
+                col.addView(tv("Zahlart", 12f, DIM), lp(10))
+                col.addView(methodBtn, lp(2))
+            }
+            val dueBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(dueBox, lp(0))
+            val dueE = if (!inv.credit) dateField(dueBox, if (inv.offer) "Gültig bis" else "Zahlbar bis", inv.dueDate.ifBlank { plusDays(inv.date, if (inv.offer) 30 else data.payDays) }) else null
             val buyerRefE = field(col, "Leitweg-ID / Referenz des Kunden (optional)", inv.buyerRef.ifBlank { inv.buyer.leitweg })
             val orderE = field(col, "Bestellnummer des Kunden (optional)", inv.orderRef)
             val klein = CheckBox(this).apply {
@@ -941,8 +959,10 @@ class MainActivity : AppCompatActivity() {
             col.addView(sumT, lp(10))
             col.addView(tv("Rabatt und Skonto", 17f, GOLD, true), lp(16, 2))
             val discE = field(col, "Rabatt auf die Gesamtsumme in % (leer = keiner)", if (inv.discountPct > 0.0) dec(inv.discountPct) else "", decimal)
-            val skE = if (!inv.credit) field(col, "Skonto in % (leer = keines)", if (inv.skontoPct > 0.0) dec(inv.skontoPct) else "", decimal) else null
-            val skDE = if (!inv.credit) field(col, "Skonto gilt bei Zahlung innerhalb von … Tagen nach Rechnungsdatum", if (inv.skontoDays > 0) inv.skontoDays.toString() else "", InputType.TYPE_CLASS_NUMBER) else null
+            val skBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(skBox, lp(0))
+            val skE = if (!inv.credit) field(skBox, "Skonto in % (leer = keines)", if (inv.skontoPct > 0.0) dec(inv.skontoPct) else "", decimal) else null
+            val skDE = if (!inv.credit) field(skBox, "Skonto gilt bei Zahlung per Überweisung innerhalb von … Tagen nach Rechnungsdatum", if (inv.skontoDays > 0) inv.skontoDays.toString() else "", InputType.TYPE_CLASS_NUMBER) else null
             val noteE = field(col, if (inv.offer) "Hinweistext auf dem Angebot (optional)" else "Hinweistext auf der Rechnung (optional)", inv.note, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
             val signCb = CheckBox(this).apply {
                 text = "Meine Unterschrift auf das Dokument setzen"; setTextColor(INK); isChecked = inv.sign && data.signature.isNotBlank()
@@ -967,8 +987,8 @@ class MainActivity : AppCompatActivity() {
                     buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(),
                     kleinunternehmer = klein.isChecked, note = noteE.text.toString().trim(), seller = data.company,
                     discountPct = numOf(discE).coerceIn(0.0, 100.0), skontoPct = sp, skontoDays = if (sp > 0.0) sd else 0,
-                    sign = signCb.isChecked
-                )
+                    sign = signCb.isChecked, payMethod = method
+                ).let { x -> if (method != "transfer") x.copy(skontoPct = 0.0, skontoDays = 0) else x }
             }
 
             fun updSum() {
@@ -997,6 +1017,18 @@ class MainActivity : AppCompatActivity() {
                 }
                 updSum()
             }
+            fun applyMethod() {
+                methodBtn?.text = "Zahlart: " + payMethodName(method) + "  ▾"
+                val tr = method == "transfer"
+                dueBox.visibility = if (tr || inv.offer) View.VISIBLE else View.GONE
+                skBox.visibility = if (tr) View.VISIBLE else View.GONE
+                updSum()
+            }
+            methodBtn?.setOnClickListener {
+                AlertDialog.Builder(this).setTitle("Zahlart")
+                    .setItems(PAY_METHODS.map { it.second }.toTypedArray()) { _, w -> method = PAY_METHODS[w].first; applyMethod() }
+                    .setNegativeButton("Abbrechen", null).show()
+            }
             for (e in listOf(discE, skE, skDE)) e?.addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
                 override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
@@ -1021,6 +1053,7 @@ class MainActivity : AppCompatActivity() {
             }, lp(8))
             if (inv.positions.size == 1 && inv.positions[0].desc.isBlank() && inv.positions[0].price == 0.0) inv = inv.copy(positions = emptyList())
             redraw()
+            applyMethod()
             cl.setOnClickListener {
                 chooseCustomer { cu ->
                     inv = collect().copy(buyer = cu, buyerRef = collect().buyerRef.ifBlank { cu.leitweg })
@@ -1030,7 +1063,8 @@ class MainActivity : AppCompatActivity() {
             col.addView(button("Weiter: Prüfen und senden", true) {
                 val c = collect()
                 if (c.date.isBlank()) { Toast.makeText(this, "Bitte ein gültiges Datum wählen.", Toast.LENGTH_SHORT).show(); return@button }
-                val withDue = if (c.dueDate.isBlank() || c.credit) c.copy(dueDate = plusDays(c.date, if (c.offer) 30 else data.payDays)) else c
+                val withDue = if (c.credit || (c.dueDate.isBlank() && c.payMethod == "transfer")) c.copy(dueDate = plusDays(c.date, if (c.offer) 30 else data.payDays))
+                    else if (!c.offer && c.payMethod != "transfer") c.copy(dueDate = c.date) else c
                 val i = data.invoices.indexOfFirst { it.id == withDue.id }
                 if (i >= 0) data.invoices[i] = withDue else data.invoices.add(withDue)
                 data.freeNumbers.remove(withDue.number)
@@ -1184,6 +1218,7 @@ class MainActivity : AppCompatActivity() {
             c.addView(tv("${inv.buyer.street}, ${inv.buyer.zip} ${inv.buyer.city}", 13f, DIM), lp(2))
             c.addView(tv("Datum ${isoToDe(inv.date)}" + (if (inv.offer) " · gültig bis ${isoToDe(inv.dueDate)}" else if (inv.credit) "" else " · zahlbar bis ${isoToDe(inv.dueDate)}"), 13f, DIM), lp(4))
             if (inv.offerRef.isNotBlank()) c.addView(tv("Aus Angebot ${inv.offerRef}", 13f, DIM), lp(2))
+            if (!inv.credit) c.addView(tv("Zahlart: ${payMethodName(inv.payMethod)}", 13f, DIM), lp(2))
             inv.positions.forEach { p -> c.addView(tv("• ${p.desc}: ${money(lineTotal(p))} €", 13f, INK), lp(4)) }
             if (t.allowance.signum() > 0) c.addView(tv("Rabatt ${dec(inv.discountPct)} %: −${money(t.allowance)} €", 13f, DIM), lp(8))
             c.addView(tv("Netto ${money(t.net)} € · USt ${money(t.taxTotal)} €", 13f, DIM), lp(if (t.allowance.signum() > 0) 2 else 8))
@@ -1239,7 +1274,7 @@ class MainActivity : AppCompatActivity() {
                     val r = newInvoice(false).copy(
                         buyer = inv.buyer, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef,
                         orderRef = inv.orderRef, discountPct = inv.discountPct, skontoPct = inv.skontoPct, skontoDays = inv.skontoDays,
-                        offerRef = inv.number, sign = inv.sign
+                        offerRef = inv.number, sign = inv.sign, payMethod = inv.payMethod
                     )
                     backStack.clear(); editInvoice(r, true)
                 }, lp(10))
