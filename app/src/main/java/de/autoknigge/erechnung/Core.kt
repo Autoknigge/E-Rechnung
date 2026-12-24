@@ -410,10 +410,11 @@ fun reminderCalc(inv: Invoice, todayIso: String, ratePct: Double, fee: Double): 
 }
 
 /** Hinweis zu Grenzen bei Barzahlung (null = keiner nötig). Keine Rechtsberatung. */
-fun cashWarning(inv: Invoice): String? {
+fun cashWarning(inv: Invoice, edelmetall: Boolean = false): String? {
     if (inv.payMethod != "cash" || inv.credit || inv.offer) return null
     val g = totals(inv).gross
     return when {
+        edelmetall && g >= BigDecimal(2000) && g < BigDecimal(10000) -> "Achtung: Beim Barkauf von Edelmetallen (Gold, Silber …) gilt die Identifizierungspflicht nach dem Geldwäschegesetz schon ab 2.000 €. Bitte den Ausweis prüfen, Name, Anschrift und Geburtsdatum festhalten und die Unterlagen aufbewahren. Das ist keine Rechtsberatung, im Zweifel mit der Steuerberatung klären."
         g >= BigDecimal(10000) -> "Achtung, Grenze erreicht: Barzahlungen ab 10.000 € sind kritisch. Für Gewerbetreibende gilt ab dem 10. Juli 2027 EU-weit eine Obergrenze von 10.000 € für Barzahlungen, schon heute können dafür Geldwäsche-Sorgfaltspflichten gelten (Kunden identifizieren, je nach Branche). Das Aufteilen in kleinere Barzahlungen hilft nicht. Bitte Überweisung vereinbaren. Das ist keine Rechtsberatung."
         g >= BigDecimal(3000) -> "Hinweis: Bei Barzahlungen ab 3.000 € gelten nach dem Geldwäscherecht ab Juli 2027 (je nach Branche, z. B. beim Handel mit hochwertigen Gütern) Identifizierungspflichten. Notiere Name und Ausweisdaten des Kunden, im Zweifel vereinbare Überweisung. Das ist keine Rechtsberatung."
         else -> null

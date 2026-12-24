@@ -1090,7 +1090,7 @@ class MainActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
         val amtE = field(box, "Eingegangener Betrag in €", eur(open), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val dateE = dateField(box, "Eingang am", today())
-        cashWarning(inv)?.let { w -> box.addView(tv(w, 12f, BAD, true), lp(8)) }
+        cashWarning(inv, preciousMetals())?.let { w -> box.addView(tv(w, 12f, BAD, true), lp(8)) }
         var skCb: CheckBox? = null
         if (sk.signum() > 0 && payState(inv) == 0) {
             skCb = CheckBox(this).apply {
@@ -1620,7 +1620,7 @@ class MainActivity : AppCompatActivity() {
                 val sk = skontoAmount(tmp)
                 if (sk.signum() > 0) s += "\nMit Skonto bis ${isoToDe(skontoUntil(tmp))}: ${money(t.gross.subtract(sk))} €"
                 sumT.text = s
-                cashT.text = cashWarning(tmp) ?: ""
+                cashT.text = cashWarning(tmp, preciousMetals()) ?: ""
                 cashT.visibility = if (cashT.text.isEmpty()) View.GONE else View.VISIBLE
             }
 
@@ -1716,8 +1716,8 @@ class MainActivity : AppCompatActivity() {
             col.addView(button("Weiter: Prüfen und senden", true) {
                 val c = collect()
                 if (c.date.isBlank()) { Toast.makeText(this, "Bitte ein gültiges Datum wählen.", Toast.LENGTH_SHORT).show(); return@button }
-                if (c.payMethod == "cash" && totals(c).gross >= BigDecimal(10000))
-                    AlertDialog.Builder(this).setTitle("Barzahlung ab 10.000 €").setMessage(cashWarning(c) ?: "")
+                if (c.payMethod == "cash" && totals(c).gross >= BigDecimal(if (preciousMetals()) 2000 else 10000))
+                    AlertDialog.Builder(this).setTitle(if (preciousMetals()) "Barzahlung: Ausweis prüfen" else "Barzahlung ab 10.000 €").setMessage(cashWarning(c, preciousMetals()) ?: "")
                         .setPositiveButton("Trotzdem speichern") { _, _ -> save(c) }.setNegativeButton("Zurück", null).show()
                 else save(c)
             }, lp(18))
@@ -1727,6 +1727,9 @@ class MainActivity : AppCompatActivity() {
     private fun editInvoiceKeep(inv: Invoice, isNew: Boolean) { backStack.removeLastOrNull(); editInvoice(inv, isNew) }
 
     /** Maske für ein Bezugsobjekt (Immobilie, Haustier, Pferd, Anlage …) anlegen oder ändern. */
+    /** Handel mit Edelmetallen (Gold-/Silberschmied, Juwelier): Geldwäsche-Identifizierung bei Barzahlung schon ab 2.000 €. */
+    private fun preciousMetals(): Boolean = Regex("(?i)gold|silber|edelmetall|juwel").containsMatchIn(data.catalogName)
+
     private fun editObj(t: ObjType, existing: Obj?, done: (Obj) -> Unit) {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
         val ed = t.fields.map { fd ->
@@ -1918,7 +1921,7 @@ class MainActivity : AppCompatActivity() {
             PdfRender.skontoLine(inv)?.let { c.addView(tv(it, 12f, DIM), lp(6)) }
             if (inv.sign) c.addView(tv(if (data.signature.isNotBlank()) "Mit Unterschrift" else "Unterschrift gewünscht, aber noch keine gezeichnet (Mein Unternehmen)", 12f, DIM), lp(4))
 
-            cashWarning(inv)?.let { w -> col.addView(tv(w, 13f, BAD, true), lp(10)) }
+            cashWarning(inv, preciousMetals())?.let { w -> col.addView(tv(w, 13f, BAD, true), lp(10)) }
             if (inv.offer || !inv.credit) {
                 val sc = card(col, 10)
                 val (stTxt, stCol) = stateOf(inv)
