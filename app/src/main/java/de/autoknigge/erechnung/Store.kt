@@ -38,7 +38,9 @@ class Data(
     var objTypesInit: Boolean = false,
     /** Abgleich mit dem PC: Änderungszeiten/Löschungen und die (nur in der Webversion gepflegten) Eingangsrechnungen bleiben erhalten */
     var sync: JSONObject = JSONObject(),
-    var expenses: JSONArray = JSONArray()
+    var expenses: JSONArray = JSONArray(),
+    /** Papierkorb: gelöschte Belege/Kunden/Eingangsrechnungen, 30 Tage lang zurückholbar */
+    var trash: JSONArray = JSONArray()
 )
 
 /** Eintrag im Positionskatalog (Vorlage für eine Rechnungsposition). */
@@ -101,7 +103,7 @@ object Store {
         vehicles = (o.optJSONArray("vehicles") ?: JSONArray()).let { a -> (0 until a.length()).map { k -> a.optJSONObject(k)?.let { j -> Vehicle(j.optString("plate"), j.optString("fin"), j.optString("make"), j.optString("ez"), j.optString("hsn"), j.optString("tsn"), j.optString("hu")) } ?: Vehicle() } }
     )
 
-    private fun invToJson(i: Invoice) = JSONObject().apply {
+    fun invToJson(i: Invoice) = JSONObject().apply {
         put("id", i.id); put("number", i.number); put("date", i.date); put("serviceDate", i.serviceDate); put("dueDate", i.dueDate)
         put("seller", partyToJson(i.seller)); put("buyer", partyToJson(i.buyer))
         put("positions", JSONArray().apply {
@@ -117,7 +119,7 @@ object Store {
         put("payMethod", i.payMethod); put("cashSale", i.cashSale); put("reminders", JSONArray().apply { i.reminders.forEach { r -> put(r) } }); put("sign", i.sign); put("custSig", i.custSig); put("custSigDate", i.custSigDate)
     }
 
-    private fun invFrom(o: JSONObject): Invoice {
+    fun invFrom(o: JSONObject): Invoice {
         val arr = o.optJSONArray("positions") ?: JSONArray()
         val pos = (0 until arr.length()).map {
             val p = arr.getJSONObject(it)
@@ -148,8 +150,36 @@ object Store {
         put("vehicleMode", d.vehicleMode); put("objTypes", JSONArray().apply { d.objTypes.forEach { put(it) } }); put("objTypesInit", d.objTypesInit); put("prefix", d.prefix); put("kleinunternehmer", d.kleinunternehmer); put("payDays", d.payDays)
         put("catalog", catToJson(d.catalog)); put("defaultVat", d.defaultVat); put("autoCatalog", d.autoCatalog); put("catalogName", d.catalogName); put("signature", d.signature); put("skontoPct", d.skontoPct); put("skontoDays", d.skontoDays); put("payMethod", d.payMethod); put("payMethods", JSONArray().apply { d.payMethods.forEach { m -> put(m) } }); put("freeNumbers", JSONArray().apply { d.freeNumbers.forEach { put(it) } })
         if (d.expenses.length() > 0) put("expenses", d.expenses)
+        if (d.trash.length() > 0) put("trash", d.trash)
         Sync.stamp(this, System.currentTimeMillis()) { d.sync }
         d.sync = optJSONObject("sync") ?: JSONObject()
+    }
+
+    private const val TRASH_DAYS = 30L
+
+    /** Legt einen gelöschten Eintrag in den Papierkorb (kind: invoice, customer, expense). */
+    fun trashAdd(d: Data, kind: String, label: String, item: JSONObject) {
+        d.trash.put(JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("kind", kind).put("label", label).put("deletedAt", System.currentTimeMillis()).put("item", item))
+    }
+
+    /** Entfernt Einträge, die länger als 30 Tage im Papierkorb liegen. */
+    fun trashPurge(d: Data) {
+        val now = System.currentTimeMillis(); val keep = JSONArray()
+        for (i in 0 until d.trash.length()) { val o = d.trash.optJSONObject(i) ?: continue; if (now - o.optLong("deletedAt") < TRASH_DAYS * 86400000L) keep.put(o) }
+        if (keep.length() != d.trash.length()) d.trash = keep
+    }
+
+    /** Holt einen Eintrag aus dem Papierkorb zurück. Liefert false, wenn es ihn schon wieder gibt oder er unbekannt ist. */
+    fun trashRestore(d: Data, id: String): Boolean {
+        var found: JSONObject? = null; val keep = JSONArray()
+        for (i in 0 until d.trash.length()) { val o = d.trash.optJSONObject(i) ?: continue; if (found == null && o.optString("id") == id) found = o else keep.put(o) }
+        val e = found ?: return false; val item = e.optJSONObject("item") ?: return false
+        when (e.optString("kind")) {
+            "invoice" -> { val inv = invFrom(item); if (d.invoices.none { it.id == inv.id }) d.invoices.add(inv) }
+            "customer" -> { val c = partyFrom(item); if (d.customers.none { it.name.equals(c.name, true) && it.zip == c.zip }) d.customers.add(c) }
+            "expense" -> d.expenses.put(item)
+        }
+        d.trash = keep; return true
     }
 
     fun catToJson(l: List<CatItem>) = JSONArray().apply {
@@ -200,7 +230,7 @@ object Store {
             objTypes = (o.optJSONArray("objTypes") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) }.toMutableList() },
             objTypesInit = o.optBoolean("objTypesInit", false),
             freeNumbers = (o.optJSONArray("freeNumbers") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) }.toMutableList() },
-            sync = o.optJSONObject("sync") ?: JSONObject(), expenses = o.optJSONArray("expenses") ?: JSONArray()
+            sync = o.optJSONObject("sync") ?: JSONObject(), expenses = o.optJSONArray("expenses") ?: JSONArray(), trash = o.optJSONArray("trash") ?: JSONArray()
         )
     } catch (e: Exception) { null }
 

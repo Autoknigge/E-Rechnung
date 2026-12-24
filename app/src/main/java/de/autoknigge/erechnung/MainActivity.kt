@@ -279,6 +279,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         data = Store.load(this)
+        Store.trashPurge(data)
         assignNumbers(data.catalog)
         folderSync()
         val root = LinearLayout(this).apply {
@@ -1469,8 +1470,8 @@ class MainActivity : AppCompatActivity() {
                 if (after != null) after(np) else customers()
             }, lp(18))
             if (cu != null) col.addView(button("Löschen") {
-                AlertDialog.Builder(this).setMessage("Kunden „${cu.name}“ löschen? Bestehende Rechnungen bleiben unverändert.")
-                    .setPositiveButton("Löschen") { _, _ -> data.customers.remove(cu); persist(); backStack.clear(); customers() }
+                AlertDialog.Builder(this).setMessage("Kunden „${cu.name}“ löschen? Bestehende Rechnungen bleiben unverändert. Du kannst ihn 30 Tage lang aus dem Papierkorb zurückholen.")
+                    .setPositiveButton("Löschen") { _, _ -> Store.trashAdd(data, "customer", cu.name, Store.partyToJson(cu)); data.customers.remove(cu); persist(); backStack.clear(); customers() }
                     .setNegativeButton("Abbrechen", null).show()
             }, lp(10))
         }
@@ -2065,6 +2066,7 @@ class MainActivity : AppCompatActivity() {
             }, lp(8))
             col.addView(button("Löschen") {
                 fun remove(withFiles: Boolean) {
+                    Store.trashAdd(data, "invoice", "${inv.number.ifBlank { "Entwurf" }} · ${inv.buyer.name}", Store.invToJson(inv))
                     data.invoices.removeAll { it.id == inv.id }
                     if (inv.offerRef.isNotBlank()) data.invoices.indexOfFirst { it.offer && it.number == inv.offerRef && it.convertedTo == inv.number }
                         .let { k -> if (k >= 0) data.invoices[k] = data.invoices[k].copy(convertedTo = "") }
@@ -2323,6 +2325,25 @@ class MainActivity : AppCompatActivity() {
             }.setNegativeButton("Abbrechen", null).show()
     }
 
+    private fun trashCard(col: LinearLayout) {
+        val c = card(col, 14)
+        c.addView(tv("Papierkorb", 16f, GOLD, true))
+        c.addView(tv("Gelöschte Belege, Kunden und Eingangsrechnungen bleiben 30 Tage hier und lassen sich zurückholen. Der Papierkorb wird auch mit dem PC abgeglichen.", 13f, DIM), lp(4))
+        Store.trashPurge(data)
+        val n = data.trash.length()
+        if (n == 0) { c.addView(tv("Leer", 13f, DIM), lp(8)); return }
+        val kinds = mapOf("invoice" to "Beleg", "customer" to "Kunde", "expense" to "Eingangsrechnung")
+        for (i in n - 1 downTo 0) {
+            val e = data.trash.optJSONObject(i) ?: continue
+            val days = ((System.currentTimeMillis() - e.optLong("deletedAt")) / 86400000L).toInt()
+            c.addView(tv("${kinds[e.optString("kind")] ?: "Eintrag"}: ${e.optString("label")} (gelöscht vor $days Tagen)", 13f), lp(8))
+            c.addView(button("Zurückholen") {
+                if (Store.trashRestore(data, e.optString("id"))) { persist(); Toast.makeText(this, "Zurückgeholt", Toast.LENGTH_SHORT).show() } else Toast.makeText(this, "Gibt es schon wieder.", Toast.LENGTH_SHORT).show()
+                current()
+            }, lp(4))
+        }
+    }
+
     private fun securityCard(col: LinearLayout) {
         val c = card(col, 14)
         c.addView(tv("App-Sperre", 16f, GOLD, true))
@@ -2379,6 +2400,7 @@ class MainActivity : AppCompatActivity() {
         show("Archiv und Sicherung", { backStack.removeLastOrNull(); home() }) { col ->
             backupCard(col)
             reminderCard(col)
+            trashCard(col)
             securityCard(col)
             val c = card(col, 14)
             val tree = Backup.tree(this)

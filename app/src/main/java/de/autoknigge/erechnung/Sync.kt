@@ -17,7 +17,7 @@ object Sync {
         "s:signature" to listOf("signature"),
         "s:settings" to listOf("prefix", "kleinunternehmer", "payDays", "defaultVat", "autoCatalog", "skontoPct", "skontoDays", "payMethod", "payMethods", "vehicleMode", "objTypes", "objTypesInit", "freeNumbers")
     )
-    private val LISTS = listOf(Triple("invoices", "i:", ::idKey), Triple("customers", "c:", ::custKey), Triple("expenses", "e:", ::idKey))
+    private val LISTS = listOf(Triple("invoices", "i:", ::idKey), Triple("customers", "c:", ::custKey), Triple("expenses", "e:", ::idKey), Triple("trash", "t:", ::idKey))
     private const val KEEP_DELETED = 400L * 86400000L
 
     private fun idKey(o: JSONObject) = o.optString("id")
@@ -53,7 +53,7 @@ object Sync {
             val h = hash(it); val p = pm.optJSONObject(key)
             meta.put(key, JSONObject().put("h", h).put("t", if (p != null && (p.optString("h") == h || p.optString("h") == "")) p.optLong("t") else if (hadSync) now else 0L))
         }
-        if (hadSync) pm.keys().forEach { key -> if (!meta.has(key) && Regex("^[ice]:").containsMatchIn(key)) deleted.put(key, now) }
+        if (hadSync) pm.keys().forEach { key -> if (!meta.has(key) && Regex("^[icet]:").containsMatchIn(key)) deleted.put(key, now) }
         deleted.keys().asSequence().toList().forEach { k ->
             val t = deleted.getLong(k)
             if ((meta.has(k) && t <= meta.getJSONObject(k).getLong("t")) || now - t > KEEP_DELETED) deleted.remove(k)
