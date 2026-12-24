@@ -36,23 +36,45 @@ object VehicleParser {
         }
         if (ez.isBlank()) DATE.find(text)?.let { ez = "${it.groupValues[1]}.${it.groupValues[2]}.${it.groupValues[3]}" }
 
-        // Kennzeichen: bevorzugt in/nach der Zeile "Amtliches Kennzeichen"
-        var plate = ""
-        fun plateIn(s: String): String? {
-            val t = if (fin.isBlank()) s.uppercase() else s.uppercase().replace(fin, "")
-            for (m in PLATE.findAll(t)) {
-                val a = m.groupValues[1]; val b = m.groupValues[2]; val n = m.groupValues[3]; val e = m.groupValues[4]
-                if (a.length + b.length + n.length < 4) continue
-                if (a in setOf("DE", "EU", "TEIL", "TYP", "NR", "TAG", "AM")) continue
-                return "$a-$b $n$e"
+        // Kennzeichen: Feld "Amtliches Kennzeichen" (umrandetes Feld, Text steht davor/darunter/daneben).
+        // Alle Kandidaten sammeln und nach Nähe zur Beschriftung bewerten.
+        val labelIdx = lines.indices.filter { lines[it].contains("kennzeichen", true) || lines[it].contains("amtliches", true) }
+        val finU = fin
+        fun norm(l: String): String {
+            var t = l.uppercase()
+            if (finU.isNotBlank()) t = t.replace(finU, " ")
+            t = t.replace(Regex("""[^A-ZÄÖÜ0-9]+"""), " ").trim()
+            return t
+        }
+        val PL = Regex("""(?<![A-Z0-9ÄÖÜ])([A-ZÄÖÜ]{1,3}) ?([A-Z]{1,2}) ?(\d{1,4}) ?([EH])?(?![A-Z0-9ÄÖÜ])""")
+        val BAD = setOf("DE", "EU", "TEIL", "TYP", "NR", "TAG", "AM", "ZU", "UND", "DER", "DIE", "DAS", "VON", "FÜR", "BEI", "MIT", "KG", "KW", "CM", "MM", "NO")
+        var best = ""; var bestScore = -1
+        for (i in lines.indices) {
+            for (variant in 0..1) {
+                val src = if (variant == 0) norm(lines[i]) else if (i + 1 < lines.size) norm(lines[i] + " " + lines[i + 1]) else continue
+                if (src.isBlank()) continue
+                val lineHasDate = DATE.containsMatchIn(lines[i])
+                for (m in PL.findAll(src)) {
+                    var a1 = m.groupValues[1]; val b1 = m.groupValues[2]; val n1 = m.groupValues[3]; val e1 = m.groupValues[4]
+                    if (a1.length + b1.length + n1.length < 4 || a1 in BAD || b1 in BAD) continue
+                    if (lineHasDate && labelIdx.none { kotlin.math.abs(it - i) <= 3 }) continue
+                    val rest = src.replace(m.value, " ").trim().length
+                    var score = 1
+                    val near = labelIdx.minOfOrNull { kotlin.math.abs(it - i) } ?: 99
+                    if (near == 0) score += 8 else if (near <= 3) score += 10 - near
+                    if (rest <= 3) score += 4 else if (rest <= 12) score += 1
+                    if (m.range.first == 0) score += 1
+                    if (variant == 1) score += if (m.range.first == 0 && Regex("""^[A-ZÄÖÜ]{1,3}$""").matches(norm(lines[i]))) 4 else -1
+                    if (score > bestScore) { bestScore = score; best = "$a1-$b1 $n1$e1" }
+                }
+                // führendes "D" (Länderkennzeichen) abtrennen: "D B XY 123"
+                if (variant == 0) Regex("""^[DA] ([A-ZÄÖÜ]{1,3}) ([A-Z]{1,2}) ?(\d{1,4}) ?([EH])?$""").find(src)?.let { m ->
+                    val sc = 12 + (if (labelIdx.any { kotlin.math.abs(it - i) <= 3 }) 4 else 0)
+                    if (sc > bestScore) { bestScore = sc; best = "${m.groupValues[1]}-${m.groupValues[2]} ${m.groupValues[3]}${m.groupValues[4]}" }
+                }
             }
-            return null
         }
-        for (i in lines.indices) if (lines[i].contains("kennzeichen", true)) {
-            plate = plateIn(lines[i].substringAfter("ennzeichen", lines[i])) ?: lines.getOrNull(i + 1)?.let { plateIn(it) } ?: ""
-            if (plate.isNotBlank()) break
-        }
-        if (plate.isBlank()) for (l in lines.take(8)) { plateIn(l)?.let { plate = it } ; if (plate.isNotBlank()) break }
+        val plate = best
 
         // Hersteller und Modell
         fun after(rx: Regex): String {

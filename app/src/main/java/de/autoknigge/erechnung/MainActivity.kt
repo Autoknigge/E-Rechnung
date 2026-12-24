@@ -1677,7 +1677,7 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("Trotzdem ändern") { _, _ -> backStack.clear(); editInvoice(inv, false) }.setNegativeButton("Abbrechen", null).show()
             }, lp(if (inv.exported && !inv.offer) 6 else 14))
             if (!inv.credit && !inv.offer) col.addView(button("Gutschrift dazu erstellen") {
-                val g = newInvoice(true).copy(buyer = inv.buyer, refNumber = inv.number, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef, discountPct = inv.discountPct)
+                val g = newInvoice(true).copy(buyer = inv.buyer, refNumber = inv.number, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct)
                 backStack.clear(); editInvoice(g, true)
             }, lp(8))
             col.addView(button("Löschen") {
