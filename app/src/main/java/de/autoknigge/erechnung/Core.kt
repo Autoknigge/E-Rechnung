@@ -90,13 +90,13 @@ const val SMALL_AMOUNT = 250
 fun isSmallCashSale(inv: Invoice): Boolean = inv.cashSale && !inv.credit && !inv.offer && totals(inv).gross <= BigDecimal(SMALL_AMOUNT)
 
 val PAY_METHODS: List<Pair<String, String>> = listOf(
-    "transfer" to "Überweisung", "cash" to "Barzahlung bei Übergabe", "card" to "Kartenzahlung vor Ort",
-    "instant" to "Sofortüberweisung", "paypal" to "PayPal", "other" to "Andere Online-Zahlung (Apple Pay, Google Pay …)"
+    "transfer" to "Überweisung", "cash" to "Barzahlung bei Übergabe", "card" to "EC-/Girocard vor Ort",
+    "credit" to "Kreditkarte", "wallet" to "Google Pay / Apple Pay", "paypal" to "PayPal", "instant" to "Sofortüberweisung", "other" to "Andere Online-Zahlung"
 )
 
 /** Wie bezahlt wird, als Satzteil: „bar“, „per PayPal“ … */
 fun payVerb(code: String): String = when (code) {
-    "cash" -> "bar"; "card" -> "per Karte"; "instant" -> "per Sofortüberweisung"; "paypal" -> "per PayPal"; "other" -> "online"; else -> "per Überweisung"
+    "cash" -> "bar"; "card" -> "per EC-/Girocard"; "credit" -> "per Kreditkarte"; "wallet" -> "per Google Pay / Apple Pay"; "instant" -> "per Sofortüberweisung"; "paypal" -> "per PayPal"; "other" -> "online"; else -> "per Überweisung"
 }
 
 fun payMethodName(code: String): String = PAY_METHODS.firstOrNull { it.first == code }?.second ?: "Überweisung"
@@ -292,8 +292,8 @@ fun buildXml(inv: Invoice, profile: Profile): String {
         if (s.bic.isNotBlank()) sb.append("<ram:PayeeSpecifiedCreditorFinancialInstitution><ram:BICID>${esc(s.bic.replace(" ", ""))}</ram:BICID></ram:PayeeSpecifiedCreditorFinancialInstitution>")
         sb.append("</ram:SpecifiedTradeSettlementPaymentMeans>")
     } else {
-        // 10 = Barzahlung, 48 = Bankkarte, 68 = Online-Zahlungsdienst (PayPal, Sofortüberweisung …); ohne Kontoangabe (XRechnung erlaubt Konto nur bei Überweisung/Lastschrift)
-        val code = when (method) { "cash" -> 10; "card" -> 48; else -> 68 }
+        // 10 = Barzahlung, 48 = Bankkarte, 54 = Kreditkarte, 68 = Online-Zahlungsdienst (PayPal, Sofortüberweisung …); ohne Kontoangabe (XRechnung erlaubt Konto nur bei Überweisung/Lastschrift)
+        val code = when (method) { "cash" -> 10; "card" -> 48; "credit" -> 54; else -> 68 }
         sb.append("<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>$code</ram:TypeCode></ram:SpecifiedTradeSettlementPaymentMeans>")
     }
     for (l in t.taxes) {
