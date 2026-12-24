@@ -27,7 +27,9 @@ data class Party(
     /** Nur bei Kunden: eigene Zahlarten (Codes aus PAY_METHODS); leer = Standard des Unternehmens */
     val payMethods: List<String> = emptyList(),
     /** Nur bei Kunden: gespeicherte Fahrzeuge (Kfz-Bereich) */
-    val vehicles: List<Vehicle> = emptyList()
+    val vehicles: List<Vehicle> = emptyList(),
+    /** Nur bei Kunden: weitere Bezugsobjekte (Immobilie, Haustier, Pferd, Anlage …) */
+    val objs: List<Obj> = emptyList()
 )
 
 /** Fahrzeug eines Kunden: Kennzeichen, FIN, Hersteller/Typ, Erstzulassung, HSN/TSN, nächste HU (TÜV). */
@@ -77,6 +79,8 @@ data class Invoice(
     /** Herstellerschlüsselnummer (2.1) und Typschlüsselnummer (2.2) laut Zulassungsbescheinigung */
     /** Nächste Hauptuntersuchung (TÜV), Monat/Jahr von der Rückseite, z. B. 03/2026 */
     val huDate: String = "",
+    /** Gewählte Bezugsobjekte dieser Rechnung (Mehrfachauswahl) */
+    val objs: List<Obj> = emptyList(),
     val hsn: String = "",
     val tsn: String = "",
     val propertyAddr: String = "",
@@ -272,6 +276,7 @@ fun buildXml(inv: Invoice, profile: Profile): String {
     sb.append("<ram:IssueDateTime><udt:DateTimeString format=\"102\">${d8(inv.date)}</udt:DateTimeString></ram:IssueDateTime>")
     val notes = mutableListOf<String>()
     vehicleLine(inv)?.let { notes += it }
+    inv.objs.map { Objekte.line(it) }.filter { it.isNotBlank() }.forEach { notes += it }
     if (inv.propertyAddr.isNotBlank()) notes += "Objekt: " + inv.propertyAddr.trim()
     if (inv.note.isNotBlank()) notes += inv.note.trim()
     if (inv.kleinunternehmer) notes += "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet."

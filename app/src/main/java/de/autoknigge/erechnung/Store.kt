@@ -32,7 +32,10 @@ class Data(
     /** Nummern gelöschter Entwürfe, die neu vergeben werden dürfen */
     var freeNumbers: MutableList<String> = mutableListOf(),
     /** Fahrzeugdaten (Kennzeichen, FIN, HSN/TSN …) auf Rechnungen erfassen: für Kfz, Karosserie, Lackierer */
-    var vehicleMode: Boolean = false
+    var vehicleMode: Boolean = false,
+    /** Welche Bezugsobjekt-Arten dieses Unternehmen erfasst (Objekte.types ids) */
+    var objTypes: MutableList<String> = mutableListOf(),
+    var objTypesInit: Boolean = false
 )
 
 /** Eintrag im Positionskatalog (Vorlage für eine Rechnungsposition). */
@@ -69,10 +72,19 @@ fun assignNumbers(list: MutableList<CatItem>) {
 object Store {
     private fun file(ctx: Context) = File(ctx.filesDir, "daten.json")
 
+    fun objsToJson(l: List<Obj>) = JSONArray().apply { l.forEach { ob -> put(JSONObject().put("id", ob.id).put("type", ob.type).put("f", JSONObject().apply { ob.f.forEach { (k, v) -> put(k, v) } })) } }
+    fun objsFrom(a: JSONArray?): List<Obj> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { k ->
+        a.optJSONObject(k)?.let { j ->
+            val fj = j.optJSONObject("f") ?: JSONObject()
+            Obj(j.optString("id").ifBlank { java.util.UUID.randomUUID().toString() }, j.optString("type"), fj.keys().asSequence().associateWith { key -> fj.optString(key) })
+        }
+    }
+
     fun partyToJson(p: Party) = JSONObject().apply {
         put("name", p.name); put("contact", p.contact); put("street", p.street); put("zip", p.zip); put("city", p.city)
         put("country", p.country); put("vatId", p.vatId); put("taxNo", p.taxNo); put("email", p.email); put("phone", p.phone); put("mobile", p.mobile)
         put("iban", p.iban); put("bic", p.bic); put("bank", p.bank); put("leitweg", p.leitweg); put("kind", p.kind); put("payMethods", JSONArray().apply { p.payMethods.forEach { m -> put(m) } })
+        put("objs", objsToJson(p.objs))
         put("vehicles", JSONArray().apply { p.vehicles.forEach { v -> put(JSONObject().put("plate", v.plate).put("fin", v.fin).put("make", v.make).put("ez", v.ez).put("hsn", v.hsn).put("tsn", v.tsn).put("hu", v.hu)) } })
     }
 
@@ -82,6 +94,7 @@ object Store {
         taxNo = o.optString("taxNo"), email = o.optString("email"), phone = o.optString("phone"), mobile = o.optString("mobile"), iban = o.optString("iban"),
         bic = o.optString("bic"), bank = o.optString("bank"), leitweg = o.optString("leitweg"), kind = o.optString("kind"),
         payMethods = (o.optJSONArray("payMethods") ?: JSONArray()).let { a -> (0 until a.length()).map { k -> a.optString(k) } },
+        objs = objsFrom(o.optJSONArray("objs")),
         vehicles = (o.optJSONArray("vehicles") ?: JSONArray()).let { a -> (0 until a.length()).map { k -> a.optJSONObject(k)?.let { j -> Vehicle(j.optString("plate"), j.optString("fin"), j.optString("make"), j.optString("ez"), j.optString("hsn"), j.optString("tsn"), j.optString("hu")) } ?: Vehicle() } }
     )
 
@@ -93,7 +106,7 @@ object Store {
                 put(JSONObject().put("desc", p.desc).put("qty", p.qty).put("unit", p.unit).put("price", p.price).put("vat", p.vat))
             }
         })
-        put("note", i.note); put("kleinunternehmer", i.kleinunternehmer); put("buyerRef", i.buyerRef); put("orderRef", i.orderRef); put("plate", i.plate); put("fin", i.fin); put("vehMake", i.vehMake); put("vehEz", i.vehEz); put("huDate", i.huDate); put("hsn", i.hsn); put("tsn", i.tsn); put("propertyAddr", i.propertyAddr)
+        put("note", i.note); put("kleinunternehmer", i.kleinunternehmer); put("buyerRef", i.buyerRef); put("orderRef", i.orderRef); put("plate", i.plate); put("fin", i.fin); put("vehMake", i.vehMake); put("vehEz", i.vehEz); put("huDate", i.huDate); put("objs", objsToJson(i.objs)); put("hsn", i.hsn); put("tsn", i.tsn); put("propertyAddr", i.propertyAddr)
         put("paid", i.paid); put("credit", i.credit); put("refNumber", i.refNumber); put("exported", i.exported)
         put("offer", i.offer); put("offerRef", i.offerRef); put("convertedTo", i.convertedTo)
         put("discountPct", i.discountPct); put("skontoPct", i.skontoPct); put("skontoDays", i.skontoDays)
@@ -111,7 +124,7 @@ object Store {
             id = o.optString("id"), number = o.optString("number"), date = o.optString("date"), serviceDate = o.optString("serviceDate"),
             dueDate = o.optString("dueDate"), seller = partyFrom(o.optJSONObject("seller") ?: JSONObject()),
             buyer = partyFrom(o.optJSONObject("buyer") ?: JSONObject()), positions = pos, note = o.optString("note"),
-            kleinunternehmer = o.optBoolean("kleinunternehmer"), buyerRef = o.optString("buyerRef"), orderRef = o.optString("orderRef"), plate = o.optString("plate"), fin = o.optString("fin"), vehMake = o.optString("vehMake"), vehEz = o.optString("vehEz"), huDate = o.optString("huDate"), hsn = o.optString("hsn"), tsn = o.optString("tsn"), propertyAddr = o.optString("propertyAddr"),
+            kleinunternehmer = o.optBoolean("kleinunternehmer"), buyerRef = o.optString("buyerRef"), orderRef = o.optString("orderRef"), plate = o.optString("plate"), fin = o.optString("fin"), vehMake = o.optString("vehMake"), vehEz = o.optString("vehEz"), huDate = o.optString("huDate"), objs = objsFrom(o.optJSONArray("objs")), hsn = o.optString("hsn"), tsn = o.optString("tsn"), propertyAddr = o.optString("propertyAddr"),
             paid = o.optBoolean("paid"), credit = o.optBoolean("credit"), refNumber = o.optString("refNumber"), exported = o.optBoolean("exported"),
             offer = o.optBoolean("offer"), offerRef = o.optString("offerRef"), convertedTo = o.optString("convertedTo"),
             discountPct = o.optDouble("discountPct", 0.0), skontoPct = o.optDouble("skontoPct", 0.0), skontoDays = o.optInt("skontoDays", 0),
@@ -127,7 +140,7 @@ object Store {
         put("company", partyToJson(d.company))
         put("customers", JSONArray().apply { d.customers.forEach { put(partyToJson(it)) } })
         put("invoices", JSONArray().apply { d.invoices.forEach { put(invToJson(it)) } })
-        put("vehicleMode", d.vehicleMode); put("prefix", d.prefix); put("kleinunternehmer", d.kleinunternehmer); put("payDays", d.payDays)
+        put("vehicleMode", d.vehicleMode); put("objTypes", JSONArray().apply { d.objTypes.forEach { put(it) } }); put("objTypesInit", d.objTypesInit); put("prefix", d.prefix); put("kleinunternehmer", d.kleinunternehmer); put("payDays", d.payDays)
         put("catalog", catToJson(d.catalog)); put("defaultVat", d.defaultVat); put("autoCatalog", d.autoCatalog); put("catalogName", d.catalogName); put("signature", d.signature); put("skontoPct", d.skontoPct); put("skontoDays", d.skontoDays); put("payMethod", d.payMethod); put("payMethods", JSONArray().apply { d.payMethods.forEach { m -> put(m) } }); put("freeNumbers", JSONArray().apply { d.freeNumbers.forEach { put(it) } })
     }.toString()
 
@@ -148,6 +161,12 @@ object Store {
     }
 
     /** Liest eine Katalogdatei (Format "e-rechnung-katalog"); null, wenn die Datei nicht passt. */
+    /** Bezugsobjekt-Arten, die zum Gewerbe des Katalogs gehören (Schlüssel "objekte" in der Katalogdatei). */
+    fun catalogTypes(text: String): List<String> = try {
+        val a = JSONObject(text).optJSONArray("objekte")
+        if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
+    } catch (e: Exception) { emptyList() }
+
     fun parseCatalog(text: String): Pair<String, List<CatItem>>? = try {
         val o = JSONObject(text)
         if (o.optString("format") != "e-rechnung-katalog") null
@@ -169,7 +188,9 @@ object Store {
             catalog = catFrom(o.optJSONArray("catalog")), defaultVat = o.optDouble("defaultVat", 19.0), autoCatalog = o.optBoolean("autoCatalog", true), catalogName = o.optString("catalogName", ""),
             signature = o.optString("signature", ""), skontoPct = o.optDouble("skontoPct", 0.0), skontoDays = o.optInt("skontoDays", 14), payMethod = o.optString("payMethod", "transfer").ifBlank { "transfer" },
             payMethods = (o.optJSONArray("payMethods") ?: JSONArray()).let { a -> (0 until a.length()).map { k -> a.optString(k) } },
-            vehicleMode = o.optBoolean("vehicleMode", false) || Regex("(?i)kfz|autolack|karosserie|fahrzeugbau|reifen").containsMatchIn(o.optString("catalogName", "")),
+            vehicleMode = o.optBoolean("vehicleMode", false) || (!o.optBoolean("objTypesInit", false) && Regex("(?i)kfz|autolack|karosserie|fahrzeugbau|reifen").containsMatchIn(o.optString("catalogName", ""))),
+            objTypes = (o.optJSONArray("objTypes") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) }.toMutableList() },
+            objTypesInit = o.optBoolean("objTypesInit", false),
             freeNumbers = (o.optJSONArray("freeNumbers") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) }.toMutableList() }
         )
     } catch (e: Exception) { null }

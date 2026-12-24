@@ -267,6 +267,7 @@ object PdfRender {
         val notes = mutableListOf<String>()
         if (inv.kleinunternehmer) notes += "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet."
         vehicleLine(inv)?.let { notes += it }
+        inv.objs.map { Objekte.line(it) }.filter { it.isNotBlank() }.forEach { notes += it }
         if (inv.propertyAddr.isNotBlank()) notes += "Objekt: " + inv.propertyAddr.trim()
         if (inv.note.isNotBlank()) notes += inv.note.trim()
         if (isSmallCashSale(inv)) notes += "Kleinbetragsrechnung gemäß § 33 UStDV (Gesamtbetrag bis $SMALL_AMOUNT € brutto)."

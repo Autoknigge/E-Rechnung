@@ -105,19 +105,50 @@ class MainActivity : AppCompatActivity() {
 
     private val catPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val parsed = try { contentResolver.openInputStream(uri)?.use { Store.parseCatalog(String(it.readBytes(), Charsets.UTF_8)) } } catch (e: Exception) { null }
+            val rawCat = try { contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) } } catch (e: Exception) { null }
+            val parsed = rawCat?.let { Store.parseCatalog(it) }
+            pendingTypes = rawCat?.let { Store.catalogTypes(it) }
             if (parsed == null || parsed.second.isEmpty()) Toast.makeText(this, "Das ist keine gültige Katalogdatei.", Toast.LENGTH_LONG).show()
             else useCatalog(parsed.second, parsed.first) { current() }
         }
         current()
     }
 
+    private var pendingTypes: List<String>? = null
+
+    /** Übernimmt die zum Gewerbe des Katalogs passenden Bezugsobjekt-Arten (Fahrzeug, Immobilie, Tier, Pferd …). */
+    private fun applyCatalogTypes() {
+        val t = pendingTypes; pendingTypes = null
+        if (t == null) return
+        data.vehicleMode = "fahrzeug" in t
+        data.objTypes = t.filter { it != "fahrzeug" && Objekte.type(it) != null }.toMutableList()
+        data.objTypesInit = true
+    }
+
+    /** Ältere Daten: Arten der Bezugsobjekte einmal aus der Katalogliste der Webseite holen. */
+    private fun ensureObjTypes() {
+        if (data.objTypesInit || data.catalogName.isBlank()) return
+        val name = data.catalogName
+        Thread {
+            val t = try {
+                val a = org.json.JSONObject(fetch(KATALOG_URL + "index.json") ?: "").getJSONArray("kataloge")
+                val e = (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("name").equals(name, true) }
+                e?.optJSONArray("objekte")?.let { ar -> (0 until ar.length()).map { ar.getString(it) } }
+            } catch (e: Exception) { null }
+            runOnUiThread {
+                if (t != null && !data.objTypesInit) {
+                    pendingTypes = t; applyCatalogTypes(); persist()
+                    if (t.isNotEmpty()) Toast.makeText(this, "Für dein Gewerbe sind jetzt Bezugsobjekte aktiv (Kunden und Rechnung).", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
     /** Ein Unternehmen nutzt nur einen Katalog: ist schon ein anderer geladen, wird gefragt, ob er ersetzt werden soll. */
     private fun useCatalog(items: List<CatItem>, name: String, after: () -> Unit) {
-        if (Regex("(?i)kfz|autolack|karosserie|fahrzeugbau|reifen").containsMatchIn(name)) data.vehicleMode = true
         val old = data.catalogName
         if (data.catalog.isEmpty() || old == name) {
-            data.catalogName = name
+            data.catalogName = name; applyCatalogTypes()
             mergeCatalog(items, name); after(); return
         }
         val oldName = if (old.isBlank()) "ein anderer Katalog" else "„$old“"
@@ -126,7 +157,7 @@ class MainActivity : AppCompatActivity() {
                 "Soll der bisherige Katalog durch „$name“ ersetzt werden? Deine Rechnungen bleiben unverändert. Preise und eigene Einträge im bisherigen Katalog gehen verloren.\n\n" +
                 "Tipp: Wähle den Katalog, der den größten Teil deiner Arbeit abdeckt. Fehlende Positionen legst du einfach selbst an.")
             .setPositiveButton("Ersetzen") { _, _ ->
-                data.catalog.clear(); data.catalogName = name
+                data.catalog.clear(); data.catalogName = name; applyCatalogTypes()
                 mergeCatalog(items, name); after()
             }
             .setNegativeButton("Abbrechen", null).show()
@@ -271,6 +302,7 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences("sicherung", MODE_PRIVATE).let { if (it.getBoolean("remind", false) || it.getBoolean("offer_remind", true) || it.getBoolean("overdue_remind", true)) BackupReminder.schedule(this, true) }
         val start: () -> Unit = {
             home()
+            ensureObjTypes()
             if (data.catalog.isEmpty()) {
                 val known = data.catalogName.ifBlank { getSharedPreferences("katalog", MODE_PRIVATE).getString("name", "") ?: "" }
                 if (known.isNotBlank()) reloadCatalogByName(known)
@@ -668,10 +700,12 @@ class MainActivity : AppCompatActivity() {
     private fun loadCatalogFile(file: String) {
         Toast.makeText(this, "Katalog wird geladen …", Toast.LENGTH_SHORT).show()
         Thread {
-            val parsed = fetch(KATALOG_URL + file)?.let { Store.parseCatalog(it) }
+            val txt = fetch(KATALOG_URL + file)
+            val parsed = txt?.let { Store.parseCatalog(it) }
+            val types = txt?.let { Store.catalogTypes(it) }
             runOnUiThread {
                 if (parsed == null || parsed.second.isEmpty()) Toast.makeText(this, "Download fehlgeschlagen.", Toast.LENGTH_LONG).show()
-                else useCatalog(parsed.second, parsed.first) { catalog() }
+                else { pendingTypes = types; useCatalog(parsed.second, parsed.first) { catalog() } }
             }
         }.start()
     }
@@ -1200,10 +1234,22 @@ class MainActivity : AppCompatActivity() {
                 text = "Kleinunternehmer (§ 19 UStG): keine Umsatzsteuer ausweisen"; setTextColor(INK); isChecked = data.kleinunternehmer
             }
             col.addView(klein, lp(12))
-            val vehCb = CheckBox(this).apply {
-                text = "Fahrzeugdaten auf Rechnungen erfassen (Kfz, Karosserie, Lackierer: Kennzeichen, FIN, HSN/TSN)"; setTextColor(INK); isChecked = data.vehicleMode
+            val objB = button("") { }
+            fun objText() { val n = data.objTypes.size + (if (data.vehicleMode) 1 else 0); objB.text = "Bezugsobjekte erfassen: " + (if (n == 0) "keine" else "$n gewählt") + "  ▾" }
+            objText()
+            objB.setOnClickListener {
+                val names = (listOf("Fahrzeug (Kennzeichen, FIN, HSN/TSN, TÜV)") + Objekte.types.map { it.label }).toTypedArray()
+                val on = BooleanArray(names.size) { k -> if (k == 0) data.vehicleMode else Objekte.types[k - 1].id in data.objTypes }
+                AlertDialog.Builder(this).setTitle("Was betrifft deine Arbeit?")
+                    .setMultiChoiceItems(names, on) { _, k, c -> on[k] = c }
+                    .setPositiveButton("OK") { _, _ ->
+                        data.vehicleMode = on[0]
+                        data.objTypes = Objekte.types.filterIndexed { k, _ -> on[k + 1] }.map { it.id }.toMutableList()
+                        data.objTypesInit = true; persist(); objText()
+                    }.setNegativeButton("Abbrechen", null).show()
             }
-            col.addView(vehCb, lp(8))
+            col.addView(objB, lp(8))
+            col.addView(tv("Je Gewerbe schlägt die App passende Angaben vor, z. B. Fahrzeug, Mietobjekt, Haustier oder Pferd. Sie lassen sich beim Kunden und auf der Rechnung erfassen.", 12f, DIM), lp(2))
             col.addView(tv("Zahlart und Skonto (Standard für neue Rechnungen)", 15f, GOLD, true), lp(16))
             val pmBtn = button("") { }
             fun pmText() { pmBtn.text = "Standard-Zahlart: " + payMethodName(data.payMethod) + "  ▾" }
@@ -1251,7 +1297,7 @@ class MainActivity : AppCompatActivity() {
                 data.company = read()
                 data.prefix = prefix.text.toString().trim().ifBlank { "RE-" }
                 data.payDays = days.text.toString().toIntOrNull() ?: 14
-                data.kleinunternehmer = klein.isChecked; data.vehicleMode = vehCb.isChecked
+                data.kleinunternehmer = klein.isChecked
                 data.skontoPct = numOf(skP).coerceIn(0.0, 100.0)
                 data.skontoDays = skD.text.toString().toIntOrNull()?.takeIf { it in 1..365 } ?: 14
                 persist(); backStack.clear(); home()
@@ -1276,7 +1322,7 @@ class MainActivity : AppCompatActivity() {
         val cu = customerOf(i.buyer)
         val vs = cu?.vehicles.orEmpty().joinToString(" ") { it.plate + " " + it.fin + " " + it.make }
         val b = i.buyer
-        return matchAll(listOf(i.number, i.refNumber, b.name, b.contact, b.street, b.zip, b.city, b.phone, b.mobile, b.email, i.plate, i.fin, i.vehMake, i.propertyAddr, i.note, vs).joinToString(" "), q)
+        return matchAll(listOf(i.number, i.refNumber, b.name, b.contact, b.street, b.zip, b.city, b.phone, b.mobile, b.email, i.plate, i.fin, i.vehMake, i.propertyAddr, i.note, vs, i.objs.joinToString(" ") { Objekte.haystack(it) }, cu?.objs.orEmpty().joinToString(" ") { Objekte.haystack(it) }).joinToString(" "), q)
     }
 
     private fun customers() {
@@ -1291,7 +1337,7 @@ class MainActivity : AppCompatActivity() {
                 col.addView(lb, lp(0))
                 fun render() {
                     lb.removeAllViews()
-                    val hits = data.customers.filter { cu -> custQuery.isBlank() || matchAll(listOf(cu.name, cu.contact, cu.street, cu.zip, cu.city, cu.phone, cu.mobile, cu.email, cu.vehicles.joinToString(" ") { it.plate + " " + it.fin + " " + it.make }).joinToString(" "), custQuery) }
+                    val hits = data.customers.filter { cu -> custQuery.isBlank() || matchAll(listOf(cu.name, cu.contact, cu.street, cu.zip, cu.city, cu.phone, cu.mobile, cu.email, cu.vehicles.joinToString(" ") { it.plate + " " + it.fin + " " + it.make }, cu.objs.joinToString(" ") { Objekte.haystack(it) }).joinToString(" "), custQuery) }
                     if (hits.isEmpty()) lb.addView(tv("Kein Kunde gefunden.", 14f, DIM), lp(8))
                     for (cu in hits.sortedBy { it.name.lowercase() }) {
                         val c = card(lb, 8)
@@ -1359,8 +1405,25 @@ class MainActivity : AppCompatActivity() {
             }
             drawVeh()
             col.addView(vbox, lp(0))
+            var ol = cu?.objs.orEmpty()
+            val obox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            fun drawObjs() {
+                obox.removeAllViews()
+                for (t in activeObjTypes(ol)) {
+                    obox.addView(tv(t.plural + " dieses Kunden", 15f, GOLD, true), lp(14, 2))
+                    ol.filter { it.type == t.id }.forEach { o ->
+                        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                        row.addView(tv(Objekte.title(o), 14f, INK).apply { setOnClickListener { editObj(t, o) { n -> ol = ol.map { x -> if (x.id == o.id) n else x }; drawObjs() } } }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                        row.addView(tv("✕", 20f, BAD, true).apply { setPadding(dp(14), dp(6), dp(6), dp(6)); setOnClickListener { ol = ol.filter { x -> x.id != o.id }; drawObjs() } })
+                        obox.addView(row, lp(6))
+                    }
+                    obox.addView(button("＋ ${t.label} eintragen") { editObj(t, null) { n -> ol = ol + n; drawObjs() } }, lp(6))
+                }
+            }
+            drawObjs()
+            col.addView(obox, lp(0))
             col.addView(button("Speichern", true) {
-                val np = read().copy(vehicles = vl)
+                val np = read().copy(vehicles = vl, objs = ol)
                 if (np.name.isBlank()) { Toast.makeText(this, "Bitte einen Namen eintragen.", Toast.LENGTH_SHORT).show(); return@button }
                 if (cu != null) { val i = data.customers.indexOf(cu); if (i >= 0) data.customers[i] = np } else data.customers.add(np)
                 persist(); backStack.clear()
@@ -1465,6 +1528,34 @@ class MainActivity : AppCompatActivity() {
                 showB.setOnClickListener { val ix = col.indexOfChild(showB); col.removeView(showB); col.addView(vehBox, ix, LinearLayout.LayoutParams(MATCH, WRAP)) }
                 col.addView(showB, lp(8))
             }
+            val selObjs = inv.objs.toMutableList()
+            val objBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            fun drawInvObjs() {
+                objBox.removeAllViews()
+                for (t in activeObjTypes(selObjs)) {
+                    objBox.addView(tv(t.plural, 14f, GOLD, true), lp(10, 2))
+                    val mine = selObjs.filter { it.type == t.id }
+                    if (mine.isEmpty()) objBox.addView(tv("Noch nichts gewählt.", 12f, DIM), lp(2))
+                    mine.forEach { objBox.addView(tv("• " + Objekte.title(it), 14f, INK), lp(2)) }
+                    objBox.addView(button((if (mine.isEmpty()) "Wählen" else "Ändern") + ": ${t.label} (auch mehrere)  ▾") {
+                        val saved = customerOf(inv.buyer)?.objs.orEmpty().filter { it.type == t.id }
+                        val cand = (saved + selObjs.filter { it.type == t.id && saved.none { s -> s.id == it.id } })
+                        val checked = BooleanArray(cand.size) { k -> selObjs.any { it.id == cand[k].id } }
+                        val b = AlertDialog.Builder(this).setTitle(t.plural)
+                        if (cand.isNotEmpty()) b.setMultiChoiceItems(cand.map { Objekte.title(it) }.toTypedArray(), checked) { _, k, c -> checked[k] = c }
+                        else b.setMessage("Noch keine gespeichert. Mit „＋ Neu“ eintragen.")
+                        b.setPositiveButton("OK") { _, _ ->
+                            selObjs.removeAll { it.type == t.id }
+                            cand.forEachIndexed { k, o -> if (checked[k]) selObjs.add(o) }
+                            drawInvObjs()
+                        }.setNeutralButton("＋ Neu") { _, _ ->
+                            editObj(t, null) { n -> selObjs.add(n); drawInvObjs() }
+                        }.setNegativeButton("Abbrechen", null).show()
+                    }, lp(4))
+                }
+            }
+            drawInvObjs()
+            if (activeObjTypes(selObjs).isNotEmpty()) col.addView(objBox, lp(0))
             val propE = field(col, "Adresse der Immobilie / des Objekts (wenn die Arbeit ein Objekt betrifft, optional)", inv.propertyAddr, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
             val klein = CheckBox(this).apply {
                 text = "Kleinunternehmer (§ 19 UStG): ohne Umsatzsteuer"; setTextColor(INK); isChecked = inv.kleinunternehmer
@@ -1512,7 +1603,7 @@ class MainActivity : AppCompatActivity() {
                     buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(), plate = plateE.text.toString().trim().uppercase(), fin = finE.text.toString().replace(" ", "").trim().uppercase(), vehMake = makeE.text.toString().trim(), vehEz = ezE.text.toString().trim(), huDate = huE.text.toString().trim(), hsn = hsnE.text.toString().replace(" ", "").trim().uppercase(), tsn = tsnE.text.toString().replace(" ", "").trim().uppercase(), propertyAddr = propE.text.toString().trim(),
                     kleinunternehmer = klein.isChecked, note = noteE.text.toString().trim(), seller = data.company,
                     discountPct = numOf(discE).coerceIn(0.0, 100.0), skontoPct = sp, skontoDays = if (sp > 0.0) sd else 0,
-                    sign = signCb.isChecked, payMethod = method
+                    sign = signCb.isChecked, payMethod = method, objs = selObjs.toList()
                 )
             }
 
@@ -1614,7 +1705,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (withDue.offerRef.isNotBlank()) data.invoices.indexOfFirst { it.offer && it.number == withDue.offerRef }
                     .let { k -> if (k >= 0) data.invoices[k] = data.invoices[k].copy(convertedTo = withDue.number) }
-                rememberVehicle(withDue)
+                rememberVehicle(withDue); rememberObjs(withDue)
                 persist(); backStack.clear(); viewInvoice(withDue)
             }
             col.addView(button("Weiter: Prüfen und senden", true) {
@@ -1629,6 +1720,34 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun editInvoiceKeep(inv: Invoice, isNew: Boolean) { backStack.removeLastOrNull(); editInvoice(inv, isNew) }
+
+    /** Maske für ein Bezugsobjekt (Immobilie, Haustier, Pferd, Anlage …) anlegen oder ändern. */
+    private fun editObj(t: ObjType, existing: Obj?, done: (Obj) -> Unit) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
+        val ed = t.fields.map { fd ->
+            fd to field(box, fd.label, existing?.f?.get(fd.key).orEmpty(),
+                if (fd.caps) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        }
+        AlertDialog.Builder(this).setTitle(t.label).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Speichern") { _, _ ->
+                val m = ed.associate { (fd, e) -> fd.key to e.text.toString().trim() }.filterValues { it.isNotEmpty() }
+                if (m.isNotEmpty()) done(Obj(existing?.id ?: java.util.UUID.randomUUID().toString(), t.id, m))
+            }.setNegativeButton("Abbrechen", null).show()
+    }
+
+    /** Welche Arten von Bezugsobjekten für diesen Kunden/diese Rechnung angezeigt werden. */
+    private fun activeObjTypes(existing: List<Obj>): List<ObjType> =
+        Objekte.types.filter { it.id in data.objTypes || existing.any { o -> o.type == it.id } }
+
+    /** Bezugsobjekte der Rechnung beim Kunden merken, damit sie beim nächsten Mal zur Auswahl stehen. */
+    private fun rememberObjs(inv: Invoice) {
+        if (inv.objs.isEmpty()) return
+        val cu = customerOf(inv.buyer) ?: return
+        val add = inv.objs.filter { o -> cu.objs.none { it.id == o.id } }
+        if (add.isEmpty()) return
+        val i = data.customers.indexOf(cu)
+        if (i >= 0) data.customers[i] = cu.copy(objs = cu.objs + add)
+    }
 
     /** Das gespeicherte Kundenkonto zu einer Rechnungsanschrift (Name und PLZ). */
     private fun customerOf(p: Party): Party? = data.customers.firstOrNull { it.name.equals(p.name, true) && it.zip == p.zip }
@@ -1861,7 +1980,7 @@ class MainActivity : AppCompatActivity() {
                 col.addView(button(if (inv.convertedTo.isBlank()) "In Rechnung umwandeln" else "Noch eine Rechnung daraus erstellen", inv.convertedTo.isBlank()) {
                     val r = newInvoice(false).copy(
                         buyer = inv.buyer, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef,
-                        orderRef = inv.orderRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, hsn = inv.hsn, tsn = inv.tsn, huDate = inv.huDate, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct, skontoPct = inv.skontoPct, skontoDays = inv.skontoDays,
+                        orderRef = inv.orderRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, hsn = inv.hsn, tsn = inv.tsn, huDate = inv.huDate, objs = inv.objs, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct, skontoPct = inv.skontoPct, skontoDays = inv.skontoDays,
                         offerRef = inv.number, sign = inv.sign, payMethod = inv.payMethod
                     )
                     backStack.clear(); editInvoice(r, true)
@@ -1895,7 +2014,7 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("Trotzdem ändern") { _, _ -> backStack.clear(); editInvoice(inv, false) }.setNegativeButton("Abbrechen", null).show()
             }, lp(if (inv.exported && !inv.offer) 6 else 14))
             if (!inv.credit && !inv.offer) col.addView(button("Gutschrift dazu erstellen") {
-                val g = newInvoice(true).copy(buyer = inv.buyer, refNumber = inv.number, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, hsn = inv.hsn, tsn = inv.tsn, huDate = inv.huDate, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct)
+                val g = newInvoice(true).copy(buyer = inv.buyer, refNumber = inv.number, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, hsn = inv.hsn, tsn = inv.tsn, huDate = inv.huDate, objs = inv.objs, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct)
                 backStack.clear(); editInvoice(g, true)
             }, lp(8))
             col.addView(button("Löschen") {
