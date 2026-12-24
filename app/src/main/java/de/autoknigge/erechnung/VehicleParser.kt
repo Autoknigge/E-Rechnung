@@ -16,7 +16,13 @@ object VehicleParser {
     private fun clean(s: String) = s.trim().trim(':', '.', '-', ' ').replace(Regex("""\s+"""), " ")
 
     fun parse(text: String): VehicleData {
-        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        // Zeilen in Abschnitte teilen (zwei Leerzeichen trennen Felder einer Zeile); manche Erkennungen liefern die Seite von unten nach oben
+        var lines = text.lines().flatMap { it.split(Regex("""\s{2,}""")) }.map { it.trim() }.filter { it.isNotEmpty() }
+        run {
+            val kz = lines.indexOfFirst { it.contains("kennzeichen", true) }
+            val zb = lines.indexOfFirst { it.contains("bescheinigung", true) }
+            if (kz >= 0 && zb >= 0 && kz < zb) lines = lines.reversed()
+        }
         val up = lines.map { it.uppercase() }
 
         // FIN: 17 Zeichen ohne I, O, Q; bevorzugt in Zeile mit "Identifizierungsnummer"/"E"
@@ -41,16 +47,36 @@ object VehicleParser {
                 if (m != null) { ez = "${m.groupValues[1]}.${m.groupValues[2]}.${m.groupValues[3]}"; break }
             }
         }
+        var ezIdx = -1
         if (ez.isBlank()) {
-            val all = DATE.findAll(text).mapNotNull { m ->
-                val d = m.groupValues[1].toInt(); val mo = m.groupValues[2].toInt(); val y = m.groupValues[3].toInt()
-                if (d in 1..31 && mo in 1..12 && y in 1950..2100) Triple(y, mo, d) else null
-            }.toList()
-            all.minWithOrNull(compareBy({ it.first }, { it.second }, { it.third }))?.let { ez = "%02d.%02d.%04d".format(it.third, it.second, it.first) }
+            val fiIdx = up.indexOfFirst { fin.isNotBlank() && it.replace(" ", "").contains(fin) }
+            data class Cand(val idx: Int, val y: Int, val mo: Int, val d: Int)
+            val cs = ArrayList<Cand>()
+            for (i in lines.indices) {
+                val l = lines[i]
+                if (l.contains('*') || Regex("""(?i)zulässig|zulassig|emission|\btag\b|ausgewiesen|datum""").containsMatchIn(l)) continue
+                for (m in DATE.findAll(l)) {
+                    val d = m.groupValues[1].toInt(); val mo = m.groupValues[2].toInt(); val y = m.groupValues[3].toInt()
+                    if (d in 1..31 && mo in 1..12 && y in 1950..2100) cs.add(Cand(i, y, mo, d))
+                }
+            }
+            val pick = if (fiIdx >= 0) cs.minWithOrNull(compareBy({ kotlin.math.abs(it.idx - fiIdx) }, { it.y }, { it.mo }, { it.d }))
+                       else cs.minWithOrNull(compareBy({ it.y }, { it.mo }, { it.d }))
+            if (pick != null) { ez = "%02d.%02d.%04d".format(pick.d, pick.mo, pick.y); ezIdx = pick.idx }
+        }
+        // HSN neben dem Datum der Erstzulassung (Feld B steht in einer Zeile mit 2.1 und 2.2)
+        var hsn = ""; var tsn = ""
+        if (ezIdx >= 0) {
+            for (dlt in listOf(1, -1, 2, -2, 3, -3)) {
+                val l = up.getOrNull(ezIdx + dlt) ?: continue
+                if (DATE.containsMatchIn(l)) continue
+                val m = Regex("""(?<![A-Z0-9.,/])(\d{4})(?![A-Z0-9.,/])""").find(l.replace(Regex("""\b[A-Z]\b"""), " ")) ?: continue
+                if (m.groupValues[1].startsWith("19") || m.groupValues[1].startsWith("20") && dlt < -2) continue
+                hsn = m.groupValues[1]; break
+            }
         }
 
         // HSN (Feld 2.1, 4 Stellen) und TSN (Feld 2.2, 3 Zeichen, evtl. mit Prüfziffer)
-        var hsn = ""; var tsn = ""
         fun tokAfter(i: Int, label: Regex, tok: Regex): String {
             val l = up[i]
             val m = label.find(l)
@@ -169,8 +195,35 @@ object VehicleParser {
             }
             return ""
         }
-        var make = after(MAKE_LABEL); var model = after(MODEL_LABEL)
-        if (fin.isNotBlank()) {
+        var make = ""; var model = ""
+        run {
+            val fi = up.indexOfFirst { fin.isNotBlank() && it.replace(" ", "").contains(fin) }
+            if (fi < 0) return@run
+            fun nm(sx: String): String {
+                val toks = sx.split(" ").filter { it.isNotEmpty() }.dropWhile { it.length <= 2 }
+                val t = clean(toks.joinToString(" "))
+                return if (t.count { it.isLetter() } >= 4 && t.none { it.isDigit() } && !STOP.containsMatchIn(t) && !t.contains("identifizierung", true) && !t.contains("(")) t else ""
+            }
+            var mi = -1
+            for (d in listOf(1, 2, 3, -1, -2)) { val c = lines.getOrNull(fi + d)?.let { nm(it) } ?: ""; if (c.isNotBlank()) { make = c.substringBefore(","); mi = fi + d; break } }
+            if (mi < 0) return@run
+            val key = make.uppercase().take(5)
+            for (k in mi + 1 until minOf(mi + 12, lines.size)) {
+                val sx = up[k]
+                if ((sx.startsWith(key) && lines[k] != lines[mi]) || Regex("""\([A-Z]\)\s*$""").containsMatchIn(sx)) {
+                    var j = k - 1
+                    while (j > mi && lines[j].count { it.isLetter() } < 2) j--
+                    if (j > mi && lines[j].none { it.isDigit() && false } ) {
+                        val cand = clean(lines[j]).substringBefore("  ")
+                        if (cand.isNotBlank() && !cand.equals(make, true) && !(Regex("""^[A-Z0-9]{8,}$""").matches(cand.uppercase()) && cand.any { it.isDigit() })) model = cand
+                    }
+                    break
+                }
+            }
+        }
+        if (make.isBlank()) make = after(MAKE_LABEL)
+        if (model.isBlank()) model = after(MODEL_LABEL)
+        if (fin.isNotBlank() && make.isBlank()) {
             // Ohne lesbare Beschriftung: nach der FIN folgen D.1 Hersteller, D.2 Typ/Variante/Version, D.3 Handelsbezeichnung, dann Feld 2 (Kurzbezeichnung)
             val fi = up.indexOfFirst { it.replace(" ", "").contains(fin) }
             if (fi >= 0) {
