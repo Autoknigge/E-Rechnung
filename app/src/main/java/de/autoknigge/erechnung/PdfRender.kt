@@ -214,7 +214,6 @@ object PdfRender {
             if (inv.offerRef.isNotBlank()) kv("Angebot", inv.offerRef)
             kv("Referenz", inv.buyerRef.ifBlank { inv.buyer.leitweg })
             kv("Bestellnr.", inv.orderRef)
-            kv("Kennzeichen", inv.plate)
             y = maxOf(by, ry) + 24
             cv.drawText("${docName(inv)} ${inv.number}", ML, y, title)
             y += 26
@@ -267,6 +266,7 @@ object PdfRender {
         y += 14
         val notes = mutableListOf<String>()
         if (inv.kleinunternehmer) notes += "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet."
+        vehicleLine(inv)?.let { notes += it }
         if (inv.propertyAddr.isNotBlank()) notes += "Objekt: " + inv.propertyAddr.trim()
         if (inv.note.isNotBlank()) notes += inv.note.trim()
         if (isSmallCashSale(inv)) notes += "Kleinbetragsrechnung gemäß § 33 UStDV (Gesamtbetrag bis $SMALL_AMOUNT € brutto)."
