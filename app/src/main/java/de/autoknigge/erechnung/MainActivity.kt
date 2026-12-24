@@ -203,6 +203,7 @@ class MainActivity : AppCompatActivity() {
             }
         })
         if (intent?.getBooleanExtra("sicherung", false) == true) { intent.removeExtra("sicherung"); pendingBackup = true }
+        if (getSharedPreferences("sicherung", MODE_PRIVATE).getBoolean("remind", false)) BackupReminder.schedule(this, true)
         val start: () -> Unit = {
             home()
             if (pendingBackup) { pendingBackup = false; sendBackup() }
@@ -1725,7 +1726,14 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             c.addView(rem, lp(10))
-            c.addView(tv("Die Erinnerung ist eine Benachrichtigung auf dem Handy. Ein Tipp darauf öffnet das Senden-Menü mit der fertigen Datei.", 12f, DIM), lp(2))
+            c.addView(button("Uhrzeit der Erinnerung: " + String.format("%02d:%02d", BackupReminder.hour(this), BackupReminder.minute(this))) {
+                android.app.TimePickerDialog(this, { _, h, mi ->
+                    BackupReminder.setTime(this, h, mi)
+                    if (bs.getBoolean("remind", false)) BackupReminder.schedule(this, true)
+                    archive()
+                }, BackupReminder.hour(this), BackupReminder.minute(this), true).show()
+            }, lp(8))
+            c.addView(tv("Die Erinnerung ist eine Benachrichtigung auf dem Handy. Ein Tipp darauf öffnet das Senden-Menü mit der fertigen Datei. Sie kommt einmal täglich zur gewählten Uhrzeit (Android kann sie um einige Minuten verschieben) und nur, wenn sich etwas geändert hat.", 12f, DIM), lp(2))
             if (AppLock.deviceAuthAvailable(this)) {
                 val gate = CheckBox(this).apply {
                     text = "Vor dem Senden Fingerabdruck oder Gerätesperre verlangen"; setTextColor(INK); isChecked = bs.getBoolean("bio_gate", false)

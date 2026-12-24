@@ -13,8 +13,8 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.WorkManager
@@ -101,12 +101,27 @@ object BackupFile {
 /** Tägliche Erinnerung: „Sicherung senden?“, aber nur, wenn sich seit der letzten Sicherung etwas geändert hat. */
 object BackupReminder {
     const val CHANNEL = "sicherung"
-    private const val WORK = "sicherung_erinnerung"
+    private const val WORK = "sicherung_erinnerung_zeit"
 
-    fun schedule(ctx: Context, on: Boolean) {
+    /** Uhrzeit der täglichen Erinnerung (Standard 18:00) */
+    fun hour(ctx: Context) = ctx.getSharedPreferences("sicherung", Context.MODE_PRIVATE).getInt("remind_h", 18)
+    fun minute(ctx: Context) = ctx.getSharedPreferences("sicherung", Context.MODE_PRIVATE).getInt("remind_m", 0)
+    fun setTime(ctx: Context, h: Int, m: Int) { ctx.getSharedPreferences("sicherung", Context.MODE_PRIVATE).edit().putInt("remind_h", h).putInt("remind_m", m).apply() }
+
+    private fun delayToNext(h: Int, m: Int): Long {
+        val now = java.util.Calendar.getInstance()
+        val t = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, h); set(java.util.Calendar.MINUTE, m); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
+        if (!t.after(now)) t.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        return t.timeInMillis - now.timeInMillis
+    }
+
+    /** Plant die nächste Erinnerung zur gewählten Uhrzeit (Android kann sie um einige Minuten verschieben). */
+    fun schedule(ctx: Context, on: Boolean, fromWorker: Boolean = false) {
         val wm = WorkManager.getInstance(ctx)
-        if (on) wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, PeriodicWorkRequestBuilder<BackupReminderWorker>(1, TimeUnit.DAYS).build())
-        else wm.cancelUniqueWork(WORK)
+        wm.cancelUniqueWork("sicherung_erinnerung")
+        if (!on) { wm.cancelUniqueWork(WORK); return }
+        val req = OneTimeWorkRequestBuilder<BackupReminderWorker>().setInitialDelay(delayToNext(hour(ctx), minute(ctx)), TimeUnit.MILLISECONDS).build()
+        wm.enqueueUniqueWork(WORK, if (fromWorker) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE, req)
     }
 }
 
@@ -115,6 +130,7 @@ class BackupReminderWorker(ctx: Context, p: WorkerParameters) : Worker(ctx, p) {
         val ctx = applicationContext
         val prefs = ctx.getSharedPreferences("sicherung", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("remind", false) || !Vault.has(ctx)) return Result.success()
+        BackupReminder.schedule(ctx, true, true)
         val f = File(ctx.filesDir, "daten.json")
         if (!f.exists() || f.lastModified() <= prefs.getLong("last", 0L)) return Result.success()
         if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return Result.success()
