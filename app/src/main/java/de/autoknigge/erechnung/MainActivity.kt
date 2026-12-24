@@ -189,6 +189,7 @@ class MainActivity : AppCompatActivity() {
 
     private var vehApply: ((VehicleData) -> Unit)? = null
     private var holderCb: ((Party) -> Unit)? = null
+    private var formApply: ((Party) -> Unit)? = null
     private fun launchCamera() {
         try {
             val dir = File(cacheDir, "teilen").apply { mkdirs() }
@@ -1145,6 +1146,7 @@ class MainActivity : AppCompatActivity() {
             put(vat, q.vatId); put(tax, q.taxNo); put(phone, q.phone); put(mobile, q.mobile); put(mail, q.email)
             put(iban, q.iban); put(bic, q.bic); put(bank, q.bank)
         }
+        formApply = applyScan
         scanBox.addView(tv(if (isCompany) "Aus Briefbogen einlesen" else "Aus Briefbogen oder Visitenkarte einlesen", 15f, GOLD, true), lp(4))
         scanBox.addView(tv("Foto oder PDF genügt. Die Daten werden direkt auf dem Handy erkannt und nicht hochgeladen.", 12f, DIM), lp(2))
         scanBox.addView(button("📷  Briefbogen fotografieren") {
@@ -1316,6 +1318,7 @@ class MainActivity : AppCompatActivity() {
         backStack.add { if (after == null) customers() else home() }
         show(if (cu == null) "Neuer Kunde" else "Kunde bearbeiten", { backStack.removeLastOrNull(); if (after == null) customers() else home() }) { col ->
             val read = partyForm(col, cu ?: Party(), false)
+            val fillForm = formApply
             var vl = cu?.vehicles.orEmpty()
             val vbox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             fun drawVeh() {
@@ -1328,6 +1331,21 @@ class MainActivity : AppCompatActivity() {
                     row.addView(tv("✕", 20f, BAD, true).apply { setPadding(dp(14), dp(6), dp(6), dp(6)); setOnClickListener { vl = vl.filterIndexed { x, _ -> x != k }; drawVeh() } })
                     vbox.addView(row, lp(6))
                 }
+                val applyCv: (VehicleData) -> Unit = { v ->
+                    if (v.plate.isNotBlank() || v.fin.isNotBlank() || v.make.isNotBlank()) {
+                        val nv = Vehicle(v.plate, v.fin, v.make, v.ez, v.hsn, v.tsn)
+                        val k = vl.indexOfFirst { it.same(nv) }
+                        vl = if (k >= 0) vl.toMutableList().also { it[k] = nv.copy(hu = vl[k].hu) } else vl + nv
+                        drawVeh()
+                    }
+                }
+                vbox.addView(button("📷  Fahrzeugschein fotografieren (Fahrzeug und Halter)") {
+                    scanApply = null; vehApply = applyCv; holderCb = { h -> fillForm?.invoke(h) }; launchCamera()
+                }, lp(6))
+                vbox.addView(button("📄  Fahrzeugschein: Foto oder PDF wählen") {
+                    scanApply = null; vehApply = applyCv; holderCb = { h -> fillForm?.invoke(h) }
+                    try { scanFilePicker.launch(arrayOf("*/*")) } catch (e: Exception) {}
+                }, lp(6))
                 vbox.addView(button("＋ Fahrzeug eintragen") {
                     val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
                     val mk = field(box, "Hersteller und Modell", ""); val pl = field(box, "Kennzeichen", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
@@ -1340,7 +1358,7 @@ class MainActivity : AppCompatActivity() {
                 }, lp(6))
             }
             drawVeh()
-            if (data.vehicleMode || vl.isNotEmpty()) col.addView(vbox, lp(0))
+            col.addView(vbox, lp(0))
             col.addView(button("Speichern", true) {
                 val np = read().copy(vehicles = vl)
                 if (np.name.isBlank()) { Toast.makeText(this, "Bitte einen Namen eintragen.", Toast.LENGTH_SHORT).show(); return@button }
@@ -1442,6 +1460,11 @@ class MainActivity : AppCompatActivity() {
                 try { scanFilePicker.launch(arrayOf("*/*")) } catch (e: Exception) {}
             }, lp(6, 6))
             if (data.vehicleMode || inv.plate.isNotBlank() || inv.fin.isNotBlank() || inv.vehMake.isNotBlank() || inv.hsn.isNotBlank()) col.addView(vehBox, lp(0))
+            else {
+                val showB = button("🚗  Fahrzeugdaten erfassen (Kfz, Fahrzeugschein einlesen)") { }
+                showB.setOnClickListener { val ix = col.indexOfChild(showB); col.removeView(showB); col.addView(vehBox, ix, LinearLayout.LayoutParams(MATCH, WRAP)) }
+                col.addView(showB, lp(8))
+            }
             val propE = field(col, "Adresse der Immobilie / des Objekts (wenn die Arbeit ein Objekt betrifft, optional)", inv.propertyAddr, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
             val klein = CheckBox(this).apply {
                 text = "Kleinunternehmer (§ 19 UStG): ohne Umsatzsteuer"; setTextColor(INK); isChecked = inv.kleinunternehmer

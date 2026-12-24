@@ -169,7 +169,7 @@ object Store {
             catalog = catFrom(o.optJSONArray("catalog")), defaultVat = o.optDouble("defaultVat", 19.0), autoCatalog = o.optBoolean("autoCatalog", true), catalogName = o.optString("catalogName", ""),
             signature = o.optString("signature", ""), skontoPct = o.optDouble("skontoPct", 0.0), skontoDays = o.optInt("skontoDays", 14), payMethod = o.optString("payMethod", "transfer").ifBlank { "transfer" },
             payMethods = (o.optJSONArray("payMethods") ?: JSONArray()).let { a -> (0 until a.length()).map { k -> a.optString(k) } },
-            vehicleMode = o.optBoolean("vehicleMode", false),
+            vehicleMode = o.optBoolean("vehicleMode", false) || Regex("(?i)kfz|autolack|karosserie|fahrzeugbau|reifen").containsMatchIn(o.optString("catalogName", "")),
             freeNumbers = (o.optJSONArray("freeNumbers") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) }.toMutableList() }
         )
     } catch (e: Exception) { null }
