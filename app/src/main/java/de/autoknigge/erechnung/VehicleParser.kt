@@ -1,7 +1,7 @@
 package de.autoknigge.erechnung
 
 /** Liest Kennzeichen, FIN, Erstzulassung, Hersteller und Modell aus dem erkannten Text einer Zulassungsbescheinigung Teil I (Fahrzeugschein). */
-data class VehicleData(val plate: String = "", val fin: String = "", val ez: String = "", val make: String = "", val plates: List<String> = emptyList(), val hsn: String = "", val tsn: String = "")
+data class VehicleData(val plate: String = "", val fin: String = "", val ez: String = "", val make: String = "", val plates: List<String> = emptyList(), val hsn: String = "", val tsn: String = "", val holder: Party? = null)
 
 object VehicleParser {
     private val FIN = Regex("""[A-HJ-NPR-Z0-9]{17}""")
@@ -131,8 +131,39 @@ object VehicleParser {
         }
         val full = listOf(make, model).filter { it.isNotBlank() }.joinToString(" ").take(60)
 
-        return VehicleData(plate = plate, fin = fin, ez = ez, make = full, plates = plates, hsn = hsn, tsn = tsn)
+        return VehicleData(plate = plate, fin = fin, ez = ez, make = full, plates = plates, hsn = hsn, tsn = tsn, holder = holder(lines))
     }
 
-    fun count(v: VehicleData): Int = listOf(v.plate, v.fin, v.ez, v.make, v.hsn, v.tsn).count { it.isNotBlank() }
+    private val AUTH = Regex("""(?i)landkreis|landratsamt|stadt\b|gemeinde|zulassung|straßenverkehr|bürgerservice|behörde|amt\b|kfz-|kreis|regierung|polizei|tüv|dekra|prüf""")
+    private val LABELC = Regex("""(?i)^\s*(?:C\.?\s?1\.?\s?[123]?|C\.?\s?2\.?\s?[123]?)\s*[:.\-]?\s*""")
+    private val COMPANY = Regex("""(?i)gmbh|\bkg\b|\bug\b|\bag\b|e\.\s?k|gbr|\bohg\b|\bse\b|\bco\b|verein|stiftung|firma""")
+    private val CLEANLABEL = Regex("""(?i)^(name|vorname|anschrift|halter|name oder firmenname|c\.?\s?1\.?\s?[123])\b[:.\- ]*""")
+
+    /** Fahrzeughalter (Name, Anschrift) von Seite 1: Zeile mit PLZ + Ort, davor Straße, davor der Name. */
+    fun holder(lines: List<String>): Party? {
+        val zipRx = Regex("""^(?:D[- ]?)?(\d{5})\s+([A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß .\-/()]{1,40})$""")
+        for (i in lines.indices) {
+            val l = lines[i].replace(LABELC, "").trim()
+            val m = zipRx.find(l) ?: continue
+            if (i < 2) continue
+            if ((maxOf(0, i - 4)..i).any { AUTH.containsMatchIn(lines[it]) }) continue
+            val street = lines[i - 1].replace(LABELC, "").replace(CLEANLABEL, "").trim()
+            if (!Regex("""\p{L}.*\d""").containsMatchIn(street) || street.length < 5) continue
+            val names = ArrayList<String>()
+            var k = i - 2
+            while (k >= 0 && names.size < 2 && i - k <= 4) {
+                val t = lines[k].replace(LABELC, "").replace(CLEANLABEL, "").trim()
+                if (t.isEmpty()) { k--; continue }
+                if (t.any { it.isDigit() } || t.length < 2 || AUTH.containsMatchIn(t) || t.contains("Zulassungsbescheinigung", true)) break
+                names.add(0, t); k--
+            }
+            if (names.isEmpty()) continue
+            fun tc(w: String) = if (w == w.uppercase()) w.lowercase().split(" ").joinToString(" ") { x -> x.split("-").joinToString("-") { y -> y.replaceFirstChar { c -> c.uppercase() } } } else w
+            val name = if (names.size == 2 && !COMPANY.containsMatchIn(names.joinToString(" "))) tc(names[1]) + " " + tc(names[0]) else names.joinToString(" ") { tc(it) }
+            return Party(name = name, street = tc(street.replace(Regex("""\s+"""), " ")), zip = m.groupValues[1], city = tc(m.groupValues[2].trim()))
+        }
+        return null
+    }
+
+    fun count(v: VehicleData): Int = listOf(v.plate, v.fin, v.ez, v.make, v.hsn, v.tsn).count { it.isNotBlank() } + (if (v.holder != null) 1 else 0)
 }

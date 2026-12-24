@@ -1279,6 +1279,7 @@ class MainActivity : AppCompatActivity() {
             val ezE = field(vehBox, "Erstzulassung (z. B. 03/2019)", inv.vehEz)
             val hsnE = field(vehBox, "HSN, Herstellerschlüsselnummer (Feld 2.1, 4 Stellen)", inv.hsn, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             val tsnE = field(vehBox, "TSN, Typschlüsselnummer (Feld 2.2, z. B. AUC)", inv.tsn, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+            var holderHandler: ((Party) -> Unit)? = null
             val applyVeh: (VehicleData) -> Unit = { v ->
                 if (v.make.isNotBlank()) makeE.setText(v.make)
                 if (v.plate.isNotBlank()) plateE.setText(v.plate)
@@ -1286,11 +1287,12 @@ class MainActivity : AppCompatActivity() {
                 if (v.ez.isNotBlank()) ezE.setText(v.ez)
                 if (v.hsn.isNotBlank()) hsnE.setText(v.hsn)
                 if (v.tsn.isNotBlank()) tsnE.setText(v.tsn)
+                v.holder?.let { holderHandler?.invoke(it) }
             }
             vehBox.addView(tv("Einfach: Zulassungsbescheinigung Teil I (Fahrzeugschein) fotografieren oder als Foto/PDF wählen. Die Daten werden direkt auf dem Handy erkannt und nicht hochgeladen.", 12f, DIM), lp(2))
             vehBox.addView(button("📷  Fahrzeugschein fotografieren") {
                 AlertDialog.Builder(this).setTitle("So gelingt das Foto")
-                    .setMessage("• Handy quer halten\n• Den Fahrzeugschein aufgeklappt hinlegen und nur das mittlere Blatt (Seite 2) so aufnehmen, dass es das Bild füllt\n• Gutes Licht, kein Schatten, möglichst nah und scharf\n• Notfalls zwei Fotos nacheinander: erst Seite 1 (Kennzeichen), dann Seite 2")
+                    .setMessage("• Handy quer halten\n• Den Fahrzeugschein ganz aufgeklappt hinlegen und alle Seiten in einem Foto aufnehmen (Kennzeichen, Halter, Daten)\n• Gutes Licht, kein Schatten, scharf\n• Wenn etwas fehlt: noch ein Foto, zum Beispiel nur das mittlere Blatt, die vorhandenen Felder bleiben erhalten")
                     .setPositiveButton("Kamera öffnen") { _, _ -> scanApply = null; vehApply = applyVeh; launchCamera() }
                     .setNegativeButton("Abbrechen", null).show()
             }, lp(6))
@@ -1421,6 +1423,19 @@ class MainActivity : AppCompatActivity() {
                     inv = cur.copy(buyer = cu, buyerRef = cur.buyerRef.ifBlank { cu.leitweg }, payMethod = if (cur.payMethod in ok || cur.credit) cur.payMethod else ok.first())
                     editInvoiceKeep(inv, isNew)
                 }
+            }
+            holderHandler = { h ->
+                AlertDialog.Builder(this).setTitle("Halter als Kunden übernehmen?")
+                    .setMessage("Vom Fahrzeugschein gelesen:\n\n${h.name}\n${h.street}\n${h.zip} ${h.city}\n\nBitte prüfen. Soll das der Kunde dieser Rechnung sein?")
+                    .setPositiveButton("Ja, als Kunde") { _, _ ->
+                        val ex = data.customers.firstOrNull { it.name.equals(h.name, true) && it.zip == h.zip }
+                        val cu = ex ?: h.also { data.customers.add(it); persist() }
+                        val ok = allowedMethods(data.payMethods, cu.payMethods)
+                        val cur = collect()
+                        inv = cur.copy(buyer = cu, buyerRef = cur.buyerRef.ifBlank { cu.leitweg }, payMethod = if (cur.payMethod in ok || cur.credit) cur.payMethod else ok.first())
+                        editInvoiceKeep(inv, isNew)
+                    }
+                    .setNegativeButton("Nein", null).show()
             }
             fun save(c: Invoice) {
                 val withDue = if (c.credit || (c.dueDate.isBlank() && c.payMethod == "transfer")) c.copy(dueDate = plusDays(c.date, if (c.offer) 30 else data.payDays))
