@@ -30,6 +30,7 @@ DAS KANN DIE APP
 • Rabatt und Skonto auf Angebot und Rechnung, auch in der E-Rechnung (XRechnung, ZUGFeRD)
 • Unterschrift mit dem Finger zeichnen, auch der Kunde kann ein Angebot direkt auf dem Handy annehmen
 • Verschlüsselte Sicherung aller Daten in einer Datei (Passwort), tägliche Erinnerung zum Senden, Wiederherstellen jederzeit
+• App-Sperre mit Fingerabdruck, Gerätesperre oder eigenem Passwort
 • Zahlungserinnerung und Mahnung mit Verzugszinsen auf Knopfdruck
 • Katalogsuche: Gewerbe, Abkürzung oder Stichwort eintippen (auch mit Tippfehlern), und die App schlägt dir bis zu fünf passende Kataloge vor
 • GiroCode (QR-Code) am Seitenende: Der Kunde scannt ihn mit seiner Banking-App, und die Überweisung ist ausgefüllt

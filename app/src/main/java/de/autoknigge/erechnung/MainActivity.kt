@@ -202,19 +202,56 @@ class MainActivity : AppCompatActivity() {
                 if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex).invoke() else finish()
             }
         })
-        home()
-        if (intent?.getBooleanExtra("sicherung", false) == true) { intent.removeExtra("sicherung"); sendBackup() }
-        else if (Backup.tree(this) == null && data.invoices.isEmpty() && data.customers.isEmpty() && data.company.name.isBlank()) askFolder()
+        if (intent?.getBooleanExtra("sicherung", false) == true) { intent.removeExtra("sicherung"); pendingBackup = true }
+        val start: () -> Unit = {
+            home()
+            if (pendingBackup) { pendingBackup = false; sendBackup() }
+            else if (Backup.tree(this) == null && data.invoices.isEmpty() && data.customers.isEmpty() && data.company.name.isBlank()) askFolder()
+            Unit
+        }
+        if (AppLock.mode(this) != "none") showLock(start) else start()
+    }
+
+    private var pendingBackup = false
+    private var locked = false
+    private var lastPause = 0L
+
+    /** Sperrbildschirm: Fingerabdruck/Gerätesperre oder eigenes App-Passwort. */
+    private fun showLock(then: () -> Unit) {
+        locked = true
+        val mode = AppLock.mode(this)
+        fun unlock() { locked = false; then() }
+        show("", null) { col ->
+            col.addView(tv("E-Rechnung ist gesperrt", 22f, GOLD, true).apply { gravity = Gravity.CENTER }, lp(80))
+            if (mode == "device") {
+                fun ask() = AppLock.authenticate(this, "E-Rechnung entsperren", "Fingerabdruck oder Gerätesperre", { unlock() })
+                col.addView(button("Entsperren", true) { ask() }, lp(30))
+                col.post { ask() }
+            } else {
+                val pw = passwordField("App-Passwort")
+                col.addView(pw, lp(30))
+                fun check() { if (AppLock.checkPassword(this, pw.text.toString())) unlock() else Toast.makeText(this, "Falsches Passwort.", Toast.LENGTH_SHORT).show() }
+                pw.setOnEditorActionListener { _, _, _ -> check(); true }
+                col.addView(button("Entsperren", true) { check() }, lp(14))
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra("sicherung", false)) { intent.removeExtra("sicherung"); sendBackup() }
+        if (intent.getBooleanExtra("sicherung", false)) { intent.removeExtra("sicherung"); if (locked) pendingBackup = true else sendBackup() }
     }
 
-    override fun onPause() { if (::adManager.isInitialized) adManager.pause(); super.onPause() }
-    override fun onResume() { super.onResume(); if (::adManager.isInitialized) adManager.resume() }
+    override fun onPause() { if (!locked) lastPause = System.currentTimeMillis(); if (::adManager.isInitialized) adManager.pause(); super.onPause() }
+    override fun onResume() {
+        super.onResume()
+        if (::adManager.isInitialized) adManager.resume()
+        if (!locked && lastPause > 0 && System.currentTimeMillis() - lastPause > 120_000 && AppLock.mode(this) != "none") {
+            val back = current
+            showLock { back(); if (pendingBackup) { pendingBackup = false; sendBackup() } }
+        }
+    }
     override fun onDestroy() { if (::adManager.isInitialized) adManager.destroy(); super.onDestroy() }
 
     private fun askFolder() {
@@ -1569,8 +1606,14 @@ class MainActivity : AppCompatActivity() {
 
     /** Erzeugt die verschlüsselte Sicherung und öffnet das Senden-Menü (E-Mail, Cloud, Messenger …). */
     private fun sendBackup() {
+        if (Vault.has(this) && getSharedPreferences("sicherung", MODE_PRIVATE).getBoolean("bio_gate", false) && AppLock.deviceAuthAvailable(this)) {
+            AppLock.authenticate(this, "Sicherung senden", "Fingerabdruck oder Gerätesperre bestätigen", { doSendBackup() })
+        } else doSendBackup()
+    }
+
+    private fun doSendBackup() {
         val pw = Vault.get(this)
-        if (pw == null) { setBackupPassword { sendBackup() }; return }
+        if (pw == null) { setBackupPassword { doSendBackup() }; return }
         try {
             val bytes = BackupFile.create(this, data, pw)
             val name = "E-Rechnung-Sicherung-${today()}${BackupFile.EXT}"
@@ -1596,16 +1639,69 @@ class MainActivity : AppCompatActivity() {
         box.addView(tv("Die Daten in der App werden durch die Sicherung ersetzt: Unternehmen, Kunden, Rechnungen, Katalog, Einstellungen, Logo, Unterschrift und erzeugte Dateien. Eine Kopie der bisherigen Daten bleibt im App-Speicher.", 13f, DIM), lp(0, 8))
         val pw = passwordField("Passwort der Sicherung")
         box.addView(pw)
-        AlertDialog.Builder(this).setTitle("Aus Sicherung wiederherstellen").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Wiederherstellen") { _, _ ->
-                val err = BackupFile.restore(this, bytes, pw.text.toString())
-                if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show()
-                else {
-                    data = Store.load(this); assignNumbers(data.catalog)
-                    Toast.makeText(this, "Wiederhergestellt: ${data.invoices.size} Belege, ${data.customers.size} Kunden", Toast.LENGTH_LONG).show()
-                    backStack.clear(); home()
+        fun doRestore(password: String) {
+            val err = BackupFile.restore(this, bytes, password)
+            if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+            else {
+                if (!Vault.has(this)) Vault.put(this, password)
+                data = Store.load(this); assignNumbers(data.catalog)
+                Toast.makeText(this, "Wiederhergestellt: ${data.invoices.size} Belege, ${data.customers.size} Kunden", Toast.LENGTH_LONG).show()
+                backStack.clear(); home()
+            }
+        }
+        val b = AlertDialog.Builder(this).setTitle("Aus Sicherung wiederherstellen").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Wiederherstellen") { _, _ -> doRestore(pw.text.toString()) }.setNegativeButton("Abbrechen", null)
+        if (Vault.has(this) && AppLock.deviceAuthAvailable(this)) b.setNeutralButton("Mit Fingerabdruck") { _, _ ->
+            AppLock.authenticate(this, "Sicherung öffnen", "Das gespeicherte Passwort wird freigegeben", {
+                val saved = Vault.get(this)
+                if (saved == null) Toast.makeText(this, "Kein Passwort gespeichert.", Toast.LENGTH_LONG).show() else doRestore(saved)
+            })
+        }
+        b.show()
+    }
+
+    private fun verifyLock(then: () -> Unit) {
+        if (AppLock.mode(this) == "device") AppLock.authenticate(this, "Bestätigen", "Fingerabdruck oder Gerätesperre", { then() })
+        else {
+            val pw = passwordField("Aktuelles App-Passwort")
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0); addView(pw) }
+            AlertDialog.Builder(this).setTitle("App-Passwort bestätigen").setView(box)
+                .setPositiveButton("OK") { _, _ -> if (AppLock.checkPassword(this, pw.text.toString())) then() else Toast.makeText(this, "Falsches Passwort.", Toast.LENGTH_SHORT).show() }
+                .setNegativeButton("Abbrechen", null).show()
+        }
+    }
+
+    private fun setAppPassword(done: () -> Unit) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
+        box.addView(tv("Ohne dieses Passwort lässt sich die App nicht öffnen. Es gibt keine Möglichkeit, es zurückzusetzen. Wenn du es vergisst, hilft nur das Löschen der App-Daten (dann brauchst du deine Sicherung).", 13f, BAD), lp(0, 8))
+        val p1 = passwordField("App-Passwort (mindestens 4 Zeichen)")
+        val p2 = passwordField("Wiederholen")
+        box.addView(p1); box.addView(p2, lp(6))
+        AlertDialog.Builder(this).setTitle("App-Passwort").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Speichern") { _, _ ->
+                val a = p1.text.toString()
+                when {
+                    a.length < 4 -> Toast.makeText(this, "Mindestens 4 Zeichen.", Toast.LENGTH_LONG).show()
+                    a != p2.text.toString() -> Toast.makeText(this, "Die beiden Eingaben sind verschieden.", Toast.LENGTH_LONG).show()
+                    else -> { AppLock.setPassword(this, a); AppLock.setMode(this, "password"); done() }
                 }
             }.setNegativeButton("Abbrechen", null).show()
+    }
+
+    private fun securityCard(col: LinearLayout) {
+        val c = card(col, 14)
+        c.addView(tv("App-Sperre", 16f, GOLD, true))
+        val mode = AppLock.mode(this)
+        c.addView(tv("Schützt die App beim Öffnen und nach kurzer Pause. Deine Daten sind damit auch bei entsperrtem Handy nicht ohne Weiteres einsehbar.", 13f, DIM), lp(4))
+        c.addView(tv(when (mode) { "device" -> "Aktiv: Fingerabdruck oder Gerätesperre"; "password" -> "Aktiv: eigenes App-Passwort"; else -> "Aus" }, 13f, if (mode == "none") BAD else GOOD), lp(6))
+        if (AppLock.deviceAuthAvailable(this)) c.addView(button("Mit Fingerabdruck / Gerätesperre sperren", mode == "none") {
+            AppLock.authenticate(this, "Sperre einrichten", "Einmal bestätigen", { AppLock.setMode(this, "device"); archive() })
+        }, lp(10))
+        else c.addView(tv("Auf diesem Handy ist kein Fingerabdruck und keine Bildschirmsperre eingerichtet. Du kannst stattdessen ein eigenes Passwort nutzen.", 12f, DIM), lp(8))
+        c.addView(button(if (mode == "password") "App-Passwort ändern" else "Eigenes App-Passwort festlegen") {
+            if (mode == "password") verifyLock { setAppPassword { archive() } } else setAppPassword { archive() }
+        }, lp(8))
+        if (mode != "none") c.addView(button("Sperre ausschalten") { verifyLock { AppLock.setMode(this, "none"); archive() } }, lp(8))
     }
 
     private fun backupCard(col: LinearLayout) {
@@ -1630,6 +1726,13 @@ class MainActivity : AppCompatActivity() {
             }
             c.addView(rem, lp(10))
             c.addView(tv("Die Erinnerung ist eine Benachrichtigung auf dem Handy. Ein Tipp darauf öffnet das Senden-Menü mit der fertigen Datei.", 12f, DIM), lp(2))
+            if (AppLock.deviceAuthAvailable(this)) {
+                val gate = CheckBox(this).apply {
+                    text = "Vor dem Senden Fingerabdruck oder Gerätesperre verlangen"; setTextColor(INK); isChecked = bs.getBoolean("bio_gate", false)
+                    setOnCheckedChangeListener { _, on -> bs.edit().putBoolean("bio_gate", on).apply() }
+                }
+                c.addView(gate, lp(8))
+            }
             c.addView(button("Passwort ändern") { setBackupPassword { archive() } }, lp(10))
         }
         c.addView(button("Aus Sicherung wiederherstellen") { try { restorePicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
@@ -1640,6 +1743,7 @@ class MainActivity : AppCompatActivity() {
         backStack.add { home() }
         show("Archiv und Sicherung", { backStack.removeLastOrNull(); home() }) { col ->
             backupCard(col)
+            securityCard(col)
             val c = card(col, 14)
             val tree = Backup.tree(this)
             c.addView(tv(if (tree != null) "Sicherungsordner ist eingerichtet. Alle Daten und erzeugten Dateien werden dort mitgesichert." else "Noch kein Sicherungsordner gewählt.", 14f, if (tree != null) GOOD else BAD))
