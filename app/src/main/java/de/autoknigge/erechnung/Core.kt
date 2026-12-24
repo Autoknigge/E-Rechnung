@@ -32,6 +32,9 @@ data class Position(
     val vat: Double = 19.0
 )
 
+/** Zahlungseingang: Betrag, der überwiesen wurde, und ggf. der Skonto-Abzug, der damit als erledigt gilt. */
+data class Payment(val date: String = "", val amount: Double = 0.0, val discount: Double = 0.0)
+
 data class Invoice(
     val id: String = java.util.UUID.randomUUID().toString(),
     val number: String = "",
@@ -53,7 +56,24 @@ data class Invoice(
     /** Bei Gutschrift: Nummer der ursprünglichen Rechnung */
     val refNumber: String = "",
     /** wurde schon als Datei erzeugt/verschickt */
-    val exported: Boolean = false
+    val exported: Boolean = false,
+    /** Angebot statt Rechnung (nur als PDF, keine E-Rechnung). dueDate bedeutet dann „gültig bis“ */
+    val offer: Boolean = false,
+    /** Rechnung aus einem Angebot: Nummer des Angebots */
+    val offerRef: String = "",
+    /** Angebot: Nummer der daraus erstellten Rechnung */
+    val convertedTo: String = "",
+    /** Rabatt auf die Gesamtsumme in Prozent */
+    val discountPct: Double = 0.0,
+    /** Skonto in Prozent bei Zahlung innerhalb von skontoDays Tagen nach Rechnungsdatum */
+    val skontoPct: Double = 0.0,
+    val skontoDays: Int = 0,
+    val payments: List<Payment> = emptyList(),
+    /** eigene Unterschrift aufs Dokument setzen */
+    val sign: Boolean = false,
+    /** Unterschrift des Kunden (Annahme des Angebots), PNG als Base64 */
+    val custSig: String = "",
+    val custSigDate: String = ""
 )
 
 val UNITS: List<Pair<String, String>> = listOf(
@@ -66,9 +86,14 @@ fun unitName(code: String): String = UNITS.firstOrNull { it.first == code }?.sec
 fun bd(v: Double): BigDecimal = BigDecimal.valueOf(v)
 fun r2(v: BigDecimal): BigDecimal = v.setScale(2, RoundingMode.HALF_UP)
 
-data class TaxLine(val rate: BigDecimal, val basis: BigDecimal, val tax: BigDecimal)
+/** raw = Summe der Positionen dieses Steuersatzes vor Rabatt, basis = nach Rabatt */
+data class TaxLine(val rate: BigDecimal, val basis: BigDecimal, val tax: BigDecimal, val raw: BigDecimal = basis)
 
-data class Totals(val net: BigDecimal, val taxes: List<TaxLine>, val taxTotal: BigDecimal, val gross: BigDecimal)
+/** net = Steuerbemessungsgrundlage nach Rabatt, lineSum = Summe der Positionen, allowance = Rabatt in Euro */
+data class Totals(
+    val net: BigDecimal, val taxes: List<TaxLine>, val taxTotal: BigDecimal, val gross: BigDecimal,
+    val lineSum: BigDecimal = net, val allowance: BigDecimal = BigDecimal.ZERO
+)
 
 fun effRate(inv: Invoice, p: Position): BigDecimal = if (inv.kleinunternehmer) BigDecimal.ZERO else bd(p.vat)
 
@@ -80,12 +105,46 @@ fun totals(inv: Invoice): Totals {
         val rate = effRate(inv, p).setScale(2, RoundingMode.HALF_UP)
         groups[rate] = (groups[rate] ?: BigDecimal.ZERO).add(lineTotal(p))
     }
-    val lines = groups.entries.sortedByDescending { it.key }.map { (rate, basis) ->
-        TaxLine(rate, basis, r2(basis.multiply(rate).divide(BigDecimal(100))))
+    val pct = inv.discountPct.coerceIn(0.0, 100.0)
+    val factor = BigDecimal.ONE.subtract(bd(pct).divide(BigDecimal(100)))
+    val lines = groups.entries.sortedByDescending { it.key }.map { (rate, raw) ->
+        val basis = if (pct > 0.0) r2(raw.multiply(factor)) else raw
+        TaxLine(rate, basis, r2(basis.multiply(rate).divide(BigDecimal(100))), raw)
     }
     val net = lines.fold(BigDecimal.ZERO) { a, l -> a.add(l.basis) }
+    val raw = lines.fold(BigDecimal.ZERO) { a, l -> a.add(l.raw) }
     val tax = lines.fold(BigDecimal.ZERO) { a, l -> a.add(l.tax) }
-    return Totals(net, lines, tax, net.add(tax))
+    return Totals(net, lines, tax, net.add(tax), raw, raw.subtract(net))
+}
+
+private fun isoDate(s: String): java.time.LocalDate? = try { java.time.LocalDate.parse(s) } catch (e: Exception) { null }
+
+fun daysBetween(fromIso: String, toIso: String): Long {
+    val a = isoDate(fromIso) ?: return 0
+    val b = isoDate(toIso) ?: return 0
+    return java.time.temporal.ChronoUnit.DAYS.between(a, b)
+}
+
+fun plusDaysIso(iso: String, days: Int): String = isoDate(iso)?.plusDays(days.toLong())?.toString() ?: iso
+
+/** Skonto-Betrag in Euro (auf den Bruttobetrag), 0 wenn keines vereinbart ist. */
+fun skontoAmount(inv: Invoice): BigDecimal =
+    if (inv.skontoPct > 0.0 && inv.skontoDays > 0 && !inv.credit) r2(totals(inv).gross.multiply(bd(inv.skontoPct)).divide(BigDecimal(100))) else BigDecimal.ZERO
+
+fun skontoUntil(inv: Invoice): String = plusDaysIso(inv.date, inv.skontoDays)
+
+/** Bisher gezahlt (Zahlungen plus Skonto-Abzüge). Alte Rechnungen nur mit „bezahlt“-Haken gelten als voll bezahlt. */
+fun paidSum(inv: Invoice): BigDecimal =
+    if (inv.payments.isEmpty()) (if (inv.paid) totals(inv).gross else BigDecimal.ZERO)
+    else inv.payments.fold(BigDecimal.ZERO) { a, p -> a.add(r2(bd(p.amount))).add(r2(bd(p.discount))) }
+
+fun openAmount(inv: Invoice): BigDecimal = totals(inv).gross.subtract(paidSum(inv)).let { if (it.signum() < 0) BigDecimal.ZERO else it }
+
+/** 0 = offen, 1 = teilweise bezahlt, 2 = bezahlt */
+fun payState(inv: Invoice): Int {
+    val gross = totals(inv).gross
+    val paid = paidSum(inv)
+    return if (paid.signum() <= 0) 0 else if (paid.compareTo(gross) >= 0) 2 else 1
 }
 
 fun money(v: BigDecimal): String = String.format(java.util.Locale.GERMANY, "%,.2f", v)
@@ -95,14 +154,16 @@ fun problems(inv: Invoice): List<String> {
     val out = mutableListOf<String>()
     val s = inv.seller
     val b = inv.buyer
-    if (inv.number.isBlank()) out += "Rechnungsnummer fehlt"
+    if (inv.number.isBlank()) out += if (inv.offer) "Angebotsnummer fehlt" else "Rechnungsnummer fehlt"
     if (inv.credit && inv.refNumber.isBlank()) out += "Gutschrift: Nummer der ursprünglichen Rechnung fehlt"
-    if (inv.date.isBlank()) out += "Rechnungsdatum fehlt"
+    if (inv.date.isBlank()) out += if (inv.offer) "Angebotsdatum fehlt" else "Rechnungsdatum fehlt"
     if (s.name.isBlank() || s.street.isBlank() || s.zip.isBlank() || s.city.isBlank()) out += "Absender: Name und Anschrift fehlen"
-    if (s.vatId.isBlank() && s.taxNo.isBlank()) out += "Absender: Steuernummer oder USt-IdNr. fehlt"
-    if (s.email.isBlank()) out += "Absender: E-Mail fehlt"
-    if (s.phone.isBlank()) out += "Absender: Telefon fehlt"
-    if (s.iban.isBlank()) out += "Absender: IBAN fehlt"
+    if (!inv.offer) {
+        if (s.vatId.isBlank() && s.taxNo.isBlank()) out += "Absender: Steuernummer oder USt-IdNr. fehlt"
+        if (s.email.isBlank()) out += "Absender: E-Mail fehlt"
+        if (s.phone.isBlank()) out += "Absender: Telefon fehlt"
+        if (s.iban.isBlank()) out += "Absender: IBAN fehlt"
+    }
     if (b.name.isBlank() || b.street.isBlank() || b.zip.isBlank() || b.city.isBlank()) out += "Kunde: Name und Anschrift fehlen"
     if (inv.positions.isEmpty()) out += "Keine Position"
     if (inv.positions.any { it.desc.isBlank() }) out += "Eine Position hat keine Beschreibung"
@@ -209,11 +270,24 @@ fun buildXml(inv: Invoice, profile: Profile): String {
         sb.append("<ram:BasisAmount>${num(l.basis)}</ram:BasisAmount><ram:CategoryCode>$cat</ram:CategoryCode>")
         sb.append("<ram:RateApplicablePercent>${num(l.rate)}</ram:RateApplicablePercent></ram:ApplicableTradeTax>")
     }
+    for (l in t.taxes) {
+        val allow = l.raw.subtract(l.basis)
+        if (allow.signum() <= 0) continue
+        val cat = if (inv.kleinunternehmer) "E" else if (l.rate.signum() == 0) "Z" else "S"
+        sb.append("<ram:SpecifiedTradeAllowanceCharge><ram:ChargeIndicator><udt:Indicator>false</udt:Indicator></ram:ChargeIndicator>")
+        sb.append("<ram:CalculationPercent>${num(bd(inv.discountPct))}</ram:CalculationPercent>")
+        sb.append("<ram:BasisAmount>${num(l.raw)}</ram:BasisAmount><ram:ActualAmount>${num(allow)}</ram:ActualAmount>")
+        sb.append("<ram:ReasonCode>95</ram:ReasonCode><ram:Reason>Rabatt</ram:Reason>")
+        sb.append("<ram:CategoryTradeTax><ram:TypeCode>VAT</ram:TypeCode><ram:CategoryCode>$cat</ram:CategoryCode><ram:RateApplicablePercent>${num(l.rate)}</ram:RateApplicablePercent></ram:CategoryTradeTax>")
+        sb.append("</ram:SpecifiedTradeAllowanceCharge>")
+    }
     val due = inv.dueDate.ifBlank { inv.date }
-    sb.append("<ram:SpecifiedTradePaymentTerms><ram:Description>Zahlbar bis ${esc(due.split("-").reversed().joinToString("."))} ohne Abzug.</ram:Description>")
+    val skonto = if (skontoAmount(inv).signum() > 0) "\n#SKONTO#TAGE=${inv.skontoDays}#PROZENT=${num(bd(inv.skontoPct))}#\n" else ""
+    sb.append("<ram:SpecifiedTradePaymentTerms><ram:Description>Zahlbar bis ${esc(due.split("-").reversed().joinToString("."))} ohne Abzug.$skonto</ram:Description>")
     sb.append("<ram:DueDateDateTime><udt:DateTimeString format=\"102\">${d8(due)}</udt:DateTimeString></ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms>")
     sb.append("<ram:SpecifiedTradeSettlementHeaderMonetarySummation>")
-    sb.append("<ram:LineTotalAmount>${num(t.net)}</ram:LineTotalAmount>")
+    sb.append("<ram:LineTotalAmount>${num(t.lineSum)}</ram:LineTotalAmount>")
+    if (t.allowance.signum() > 0) sb.append("<ram:AllowanceTotalAmount>${num(t.allowance)}</ram:AllowanceTotalAmount>")
     sb.append("<ram:TaxBasisTotalAmount>${num(t.net)}</ram:TaxBasisTotalAmount>")
     sb.append("<ram:TaxTotalAmount currencyID=\"EUR\">${num(t.taxTotal)}</ram:TaxTotalAmount>")
     sb.append("<ram:GrandTotalAmount>${num(t.gross)}</ram:GrandTotalAmount>")
@@ -229,7 +303,7 @@ fun buildXml(inv: Invoice, profile: Profile): String {
 fun epcPayload(inv: Invoice): String? {
     val iban = inv.seller.iban.replace(" ", "").uppercase()
     val total = totals(inv).gross
-    if (inv.credit || iban.isBlank() || total.signum() <= 0 || inv.seller.name.isBlank()) return null
+    if (inv.credit || inv.offer || iban.isBlank() || total.signum() <= 0 || inv.seller.name.isBlank()) return null
     val name = inv.seller.name.take(70)
     val purpose = ("Rechnung " + inv.number).take(140)
     return listOf(

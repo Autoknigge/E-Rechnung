@@ -330,15 +330,49 @@ class MainActivity : AppCompatActivity() {
                 c.addView(button("Mein Unternehmen", true) { company() }, lp(10))
             }
             col.addView(button("＋ Neue Rechnung", true) { editInvoice(newInvoice(false), true) }, lp(10))
+            col.addView(button("＋ Neues Angebot") { editInvoice(newInvoice(false, true), true) }, lp(8))
             col.addView(button("＋ Neue Gutschrift") { editInvoice(newInvoice(true), true) }, lp(8))
-            col.addView(tv("Deine Rechnungen", 17f, GOLD, true), lp(18, 4))
-            if (data.invoices.isEmpty()) col.addView(tv("Noch keine Rechnung.", 14f, DIM), lp(4))
-            for (inv in data.invoices.sortedByDescending { it.date + it.number }) {
+            val td = today()
+            val receivable = data.invoices.filter { !it.credit && !it.offer && (it.exported || it.payments.isNotEmpty()) && payState(it) < 2 }
+            if (receivable.isNotEmpty()) {
+                val over = receivable.filter { it.dueDate.isNotBlank() && it.dueDate < td }
+                val sumOpen = receivable.fold(BigDecimal.ZERO) { a, i -> a.add(openAmount(i)) }
+                val sumOver = over.fold(BigDecimal.ZERO) { a, i -> a.add(openAmount(i)) }
+                val c = card(col, 14)
+                c.addView(tv("Offene Forderungen", 13f, DIM))
+                c.addView(tv("${money(sumOpen)} € · ${receivable.size} Rechnung${if (receivable.size == 1) "" else "en"}", 18f, GOLD, true), lp(2))
+                if (over.isNotEmpty()) c.addView(tv("davon überfällig: ${money(sumOver)} € (${over.size})", 14f, BAD, true), lp(2))
+                c.addView(tv("Tippen zeigt die offenen Rechnungen.", 12f, DIM), lp(2))
+                c.setOnClickListener { homeFilter = 1; home() }
+            }
+            col.addView(tv("Deine Belege", 17f, GOLD, true), lp(18, 4))
+            val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            listOf("Alle", "Offen", "Bezahlt", "Angebote").forEachIndexed { k, label ->
+                chips.addView(TextView(this).apply {
+                    text = label; textSize = 14f; gravity = Gravity.CENTER; setTypeface(typeface, Typeface.BOLD)
+                    setPadding(dp(4), dp(9), dp(4), dp(9))
+                    val on = homeFilter == k
+                    setTextColor(if (on) Color.BLACK else GOLD)
+                    background = GradientDrawable().apply { setColor(if (on) GOLD else Color.TRANSPARENT); setStroke(dp(1), GOLD); cornerRadius = dp(10).toFloat() }
+                    setOnClickListener { homeFilter = k; home() }
+                }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(if (k < 3) 6 else 0) })
+            }
+            col.addView(chips, lp(6))
+            val shown = data.invoices.filter {
+                when (homeFilter) {
+                    1 -> it in receivable
+                    2 -> !it.credit && !it.offer && payState(it) == 2
+                    3 -> it.offer
+                    else -> true
+                }
+            }
+            if (shown.isEmpty()) col.addView(tv(if (data.invoices.isEmpty()) "Noch keine Rechnung." else "Nichts in dieser Auswahl.", 14f, DIM), lp(8))
+            for (inv in shown.sortedByDescending { it.date + it.number }) {
                 val c = card(col, 8)
-                val state = (if (inv.paid) "bezahlt" else "offen") + (if (inv.exported) " · erzeugt" else " · Entwurf")
-                c.addView(tv((if (inv.credit) "Gutschrift " else "Rechnung ") + inv.number, 16f, INK, true))
+                val (state, stateColor) = stateOf(inv)
+                c.addView(tv(docName(inv) + " " + inv.number, 16f, INK, true))
                 c.addView(tv("${inv.buyer.name} · ${isoToDe(inv.date)}", 13f, DIM), lp(2))
-                c.addView(tv("${gross(inv)} · $state", 14f, if (inv.paid) GOOD else GOLD), lp(2))
+                c.addView(tv("${gross(inv)} · $state", 14f, stateColor), lp(2))
                 c.setOnClickListener { viewInvoice(inv) }
             }
             val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -606,11 +640,43 @@ class MainActivity : AppCompatActivity() {
         dlg?.show()
     }
 
-    private fun nextNumber(credit: Boolean): String {
+    private var homeFilter = 0
+
+    private fun docName(inv: Invoice) = PdfRender.docName(inv)
+
+    private fun eur(v: BigDecimal) = v.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString().replace('.', ',')
+
+    private fun numOf(e: EditText?): Double = e?.text?.toString()?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
+
+    /** Status-Text und Farbe für Listen und Detailansicht. */
+    private fun stateOf(inv: Invoice): Pair<String, Int> {
+        val td = today()
+        if (inv.offer) {
+            return when {
+                inv.convertedTo.isNotBlank() -> "in Rechnung ${inv.convertedTo} umgewandelt" to GOOD
+                inv.custSig.isNotBlank() -> "vom Kunden unterschrieben" to GOOD
+                inv.dueDate.isNotBlank() && inv.dueDate < td -> "Gültigkeit abgelaufen" to DIM
+                inv.exported -> "verschickt" to GOLD
+                else -> "Entwurf" to DIM
+            }
+        }
+        if (inv.credit) return (if (inv.exported) "erzeugt" else "Entwurf") to DIM
+        val st = payState(inv)
+        val od = inv.dueDate.isNotBlank() && inv.dueDate < td
+        return when {
+            st == 2 -> "bezahlt" to GOOD
+            st == 1 -> ("teilweise bezahlt, offen ${eur(openAmount(inv))} €" + (if (od) " · überfällig" else "")) to (if (od) BAD else GOLD)
+            !inv.exported -> "Entwurf" to DIM
+            od -> "überfällig seit ${daysBetween(inv.dueDate, td)} Tagen" to BAD
+            else -> "offen" to GOLD
+        }
+    }
+
+    private fun nextNumber(credit: Boolean, offer: Boolean = false): String {
         val year = today().substring(0, 4)
-        val pre = if (credit) "GS-" else data.prefix
+        val pre = if (offer) "AN-" else if (credit) "GS-" else data.prefix
         val base = "$pre$year-"
-        val max = data.invoices.filter { it.credit == credit && it.number.startsWith(base) }
+        val max = data.invoices.filter { it.credit == credit && it.offer == offer && it.number.startsWith(base) }
             .mapNotNull { it.number.removePrefix(base).toIntOrNull() }.maxOrNull() ?: 0
         val used = data.invoices.map { it.number }.toHashSet()
         val free = data.freeNumbers.filter { it.startsWith(base) && it !in used && it.removePrefix(base).toIntOrNull() != null && it.removePrefix(base).toInt() < max }
@@ -618,12 +684,62 @@ class MainActivity : AppCompatActivity() {
         return free ?: (base + (max + 1).toString().padStart(3, '0'))
     }
 
-    private fun newInvoice(credit: Boolean): Invoice {
+    private fun newInvoice(credit: Boolean, offer: Boolean = false): Invoice {
         val d = today()
         return Invoice(
-            number = nextNumber(credit), date = d, serviceDate = d, dueDate = plusDays(d, data.payDays),
-            seller = data.company, kleinunternehmer = data.kleinunternehmer, credit = credit
+            number = nextNumber(credit, offer), date = d, serviceDate = d, dueDate = plusDays(d, if (offer) 30 else data.payDays),
+            seller = data.company, kleinunternehmer = data.kleinunternehmer, credit = credit, offer = offer,
+            skontoPct = if (credit) 0.0 else data.skontoPct, skontoDays = if (credit || data.skontoPct <= 0.0) 0 else data.skontoDays,
+            sign = offer && data.signature.isNotBlank()
         )
+    }
+
+    /** Fenster zum Unterschreiben mit dem Finger; liefert die Unterschrift als PNG (Base64). */
+    private fun drawSignature(title: String, done: (String) -> Unit) {
+        val v = SigView(this)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(6), dp(14), 0) }
+        box.addView(tv("Mit dem Finger im weißen Feld unterschreiben.", 13f, DIM), lp(0, 6))
+        box.addView(v, LinearLayout.LayoutParams(MATCH, dp(220)))
+        val dlg = AlertDialog.Builder(this).setTitle(title).setView(box)
+            .setPositiveButton("Übernehmen", null).setNeutralButton("Neu", null).setNegativeButton("Abbrechen", null).create()
+        dlg.show()
+        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { v.clear() }
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val s = v.toBase64()
+            if (s == null) Toast.makeText(this, "Bitte zuerst unterschreiben.", Toast.LENGTH_SHORT).show() else { dlg.dismiss(); done(s) }
+        }
+    }
+
+    private fun savePayments(inv: Invoice, list: List<Payment>) {
+        val i = data.invoices.indexOfFirst { it.id == inv.id }
+        if (i < 0) return
+        val upd = inv.copy(payments = list)
+        data.invoices[i] = upd.copy(paid = list.isNotEmpty() && payState(upd) == 2)
+        persist(); viewInvoice(data.invoices[i])
+    }
+
+    private fun addPayment(inv: Invoice) {
+        val open = openAmount(inv)
+        val sk = skontoAmount(inv)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
+        val amtE = field(box, "Eingegangener Betrag in €", eur(open), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val dateE = dateField(box, "Eingang am", today())
+        var skCb: CheckBox? = null
+        if (sk.signum() > 0 && payState(inv) == 0) {
+            skCb = CheckBox(this).apply {
+                text = "Mit Skonto bezahlt (${eur(sk)} € abgezogen)"; setTextColor(INK)
+                setOnCheckedChangeListener { _, on -> amtE.setText(eur(if (on) open.subtract(sk) else open)) }
+            }
+            box.addView(skCb, lp(10))
+            box.addView(tv("Skonto galt bis ${isoToDe(skontoUntil(inv))}.", 12f, DIM), lp(2))
+        }
+        AlertDialog.Builder(this).setTitle("Zahlungseingang").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Speichern") { _, _ ->
+                val a = numOf(amtE)
+                val d = deToIso(dateE.text.toString())
+                if (a <= 0.0 || d.isBlank()) Toast.makeText(this, "Betrag oder Datum fehlt.", Toast.LENGTH_SHORT).show()
+                else savePayments(inv, inv.payments + Payment(d, a, if (skCb?.isChecked == true) sk.toDouble() else 0.0))
+            }.setNegativeButton("Abbrechen", null).show()
     }
 
     // ------------------------------------------------------------------ Unternehmen und Kunden
@@ -717,6 +833,25 @@ class MainActivity : AppCompatActivity() {
                 text = "Kleinunternehmer (§ 19 UStG): keine Umsatzsteuer ausweisen"; setTextColor(INK); isChecked = data.kleinunternehmer
             }
             col.addView(klein, lp(12))
+            col.addView(tv("Skonto (Standard für neue Rechnungen)", 15f, GOLD, true), lp(16))
+            val skP = field(col, "Skonto in % (leer = keines)", if (data.skontoPct > 0.0) dec(data.skontoPct) else "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            val skD = field(col, "bei Zahlung innerhalb von … Tagen", data.skontoDays.toString(), InputType.TYPE_CLASS_NUMBER)
+            fun keep() {
+                data.company = read()
+                data.skontoPct = numOf(skP).coerceIn(0.0, 100.0)
+                data.skontoDays = skD.text.toString().toIntOrNull()?.takeIf { it in 1..365 } ?: 14
+                persist()
+            }
+            col.addView(tv("Unterschrift (erscheint auf Wunsch auf Angeboten und Rechnungen)", 15f, GOLD, true), lp(16))
+            val sb = if (data.signature.isNotBlank()) PdfRender.decodeSig(data.signature) else null
+            if (sb != null) col.addView(android.widget.ImageView(this).apply {
+                setImageBitmap(sb); adjustViewBounds = true; maxHeight = dp(70)
+                scaleType = android.widget.ImageView.ScaleType.FIT_START; setBackgroundColor(Color.WHITE); setPadding(dp(6), dp(6), dp(6), dp(6))
+            }, LinearLayout.LayoutParams(WRAP, dp(80)).apply { topMargin = dp(6) })
+            col.addView(button(if (sb != null) "Unterschrift neu zeichnen" else "Unterschrift zeichnen") {
+                keep(); drawSignature("Deine Unterschrift") { s -> data.signature = s; persist(); company() }
+            }, lp(8))
+            if (sb != null) col.addView(button("Unterschrift entfernen") { keep(); data.signature = ""; persist(); company() }, lp(8))
             val vatF = field(col, "Standard-Steuersatz für neue Positionen in % (z. B. 19)", dec(data.defaultVat), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
             val auto = CheckBox(this).apply {
                 text = "Neue Positionen automatisch im Katalog merken"; setTextColor(INK); isChecked = data.autoCatalog
@@ -729,6 +864,8 @@ class MainActivity : AppCompatActivity() {
                 data.prefix = prefix.text.toString().trim().ifBlank { "RE-" }
                 data.payDays = days.text.toString().toIntOrNull() ?: 14
                 data.kleinunternehmer = klein.isChecked
+                data.skontoPct = numOf(skP).coerceIn(0.0, 100.0)
+                data.skontoDays = skD.text.toString().toIntOrNull()?.takeIf { it in 1..365 } ?: 14
                 persist(); backStack.clear(); home()
             }, lp(18))
         }
@@ -775,7 +912,8 @@ class MainActivity : AppCompatActivity() {
         var inv = start
         current = { editInvoice(inv, isNew) }
         backStack.add { home() }
-        show((if (inv.credit) "Gutschrift" else "Rechnung") + (if (isNew) " neu" else " bearbeiten"), {
+        val decimal = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        show(docName(inv) + (if (isNew) " neu" else " bearbeiten"), {
             AlertDialog.Builder(this).setMessage("Ohne Speichern verlassen?")
                 .setPositiveButton("Verlassen") { _, _ -> backStack.clear(); home() }.setNegativeButton("Bleiben", null).show()
         }) { col ->
@@ -783,11 +921,11 @@ class MainActivity : AppCompatActivity() {
             cc.addView(tv("Kunde", 12f, DIM))
             val cl = tv(if (inv.buyer.name.isBlank()) "Kunde wählen …" else inv.buyer.name + "\n" + inv.buyer.street + ", " + inv.buyer.zip + " " + inv.buyer.city, 16f, if (inv.buyer.name.isBlank()) GOLD else INK, true)
             cc.addView(cl, lp(4))
-            val numberE = field(col, if (inv.credit) "Gutschrift-Nr." else "Rechnungsnummer", inv.number)
+            val numberE = field(col, if (inv.offer) "Angebotsnummer" else if (inv.credit) "Gutschrift-Nr." else "Rechnungsnummer", inv.number)
             val refE = if (inv.credit) field(col, "Nummer der ursprünglichen Rechnung", inv.refNumber) else null
-            val dateE = dateField(col, "Rechnungsdatum", inv.date)
-            val svcE = dateField(col, "Leistungsdatum", inv.serviceDate.ifBlank { inv.date })
-            val dueE = if (!inv.credit) dateField(col, "Zahlbar bis", inv.dueDate.ifBlank { plusDays(inv.date, data.payDays) }) else null
+            val dateE = dateField(col, if (inv.offer) "Angebotsdatum" else "Rechnungsdatum", inv.date)
+            val svcE = if (!inv.offer) dateField(col, "Leistungsdatum", inv.serviceDate.ifBlank { inv.date }) else null
+            val dueE = if (!inv.credit) dateField(col, if (inv.offer) "Gültig bis" else "Zahlbar bis", inv.dueDate.ifBlank { plusDays(inv.date, if (inv.offer) 30 else data.payDays) }) else null
             val buyerRefE = field(col, "Leitweg-ID / Referenz des Kunden (optional)", inv.buyerRef.ifBlank { inv.buyer.leitweg })
             val orderE = field(col, "Bestellnummer des Kunden (optional)", inv.orderRef)
             val klein = CheckBox(this).apply {
@@ -797,16 +935,51 @@ class MainActivity : AppCompatActivity() {
             col.addView(tv("Positionen", 17f, GOLD, true), lp(14, 2))
             val posBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(posBox, lp(0))
+            val btnBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(btnBox, lp(0))
             val sumT = tv("", 16f, GOLD, true)
-            val noteE = field(col, "Hinweistext auf der Rechnung (optional)", inv.note, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+            col.addView(sumT, lp(10))
+            col.addView(tv("Rabatt und Skonto", 17f, GOLD, true), lp(16, 2))
+            val discE = field(col, "Rabatt auf die Gesamtsumme in % (leer = keiner)", if (inv.discountPct > 0.0) dec(inv.discountPct) else "", decimal)
+            val skE = if (!inv.credit) field(col, "Skonto in % (leer = keines)", if (inv.skontoPct > 0.0) dec(inv.skontoPct) else "", decimal) else null
+            val skDE = if (!inv.credit) field(col, "Skonto gilt bei Zahlung innerhalb von … Tagen nach Rechnungsdatum", if (inv.skontoDays > 0) inv.skontoDays.toString() else "", InputType.TYPE_CLASS_NUMBER) else null
+            val noteE = field(col, if (inv.offer) "Hinweistext auf dem Angebot (optional)" else "Hinweistext auf der Rechnung (optional)", inv.note, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+            val signCb = CheckBox(this).apply {
+                text = "Meine Unterschrift auf das Dokument setzen"; setTextColor(INK); isChecked = inv.sign && data.signature.isNotBlank()
+            }
+            col.addView(signCb, lp(12))
+            signCb.setOnCheckedChangeListener { _, on ->
+                if (on && data.signature.isBlank()) {
+                    signCb.isChecked = false
+                    drawSignature("Deine Unterschrift") { s -> data.signature = s; persist(); signCb.isChecked = true }
+                }
+            }
+            col.addView(tv("Die Unterschrift zeichnest du einmal. Sie bleibt auf dem Handy gespeichert und ist unter „Mein Unternehmen“ änderbar.", 12f, DIM), lp(2))
 
-            fun collect(): Invoice = inv.copy(
-                number = numberE.text.toString().trim(), refNumber = refE?.text?.toString()?.trim() ?: "",
-                date = deToIso(dateE.text.toString()), serviceDate = deToIso(svcE.text.toString()),
-                dueDate = dueE?.let { deToIso(it.text.toString()) } ?: inv.dueDate,
-                buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(),
-                kleinunternehmer = klein.isChecked, note = noteE.text.toString().trim(), seller = data.company
-            )
+            fun collect(): Invoice {
+                val sp = numOf(skE).coerceIn(0.0, 100.0)
+                var sd = skDE?.text?.toString()?.trim()?.toIntOrNull() ?: 0
+                if (sp > 0.0 && sd <= 0) sd = if (data.skontoDays > 0) data.skontoDays else 14
+                return inv.copy(
+                    number = numberE.text.toString().trim(), refNumber = refE?.text?.toString()?.trim() ?: "",
+                    date = deToIso(dateE.text.toString()), serviceDate = svcE?.let { deToIso(it.text.toString()) } ?: inv.serviceDate,
+                    dueDate = dueE?.let { deToIso(it.text.toString()) } ?: inv.dueDate,
+                    buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(),
+                    kleinunternehmer = klein.isChecked, note = noteE.text.toString().trim(), seller = data.company,
+                    discountPct = numOf(discE).coerceIn(0.0, 100.0), skontoPct = sp, skontoDays = if (sp > 0.0) sd else 0,
+                    sign = signCb.isChecked
+                )
+            }
+
+            fun updSum() {
+                val tmp = collect()
+                val t = totals(tmp)
+                var s = "Summe: " + money(t.gross) + " €"
+                if (t.allowance.signum() > 0) s = "Summe der Positionen ${money(t.lineSum)} €\nRabatt −${money(t.allowance)} €\n$s"
+                val sk = skontoAmount(tmp)
+                if (sk.signum() > 0) s += "\nMit Skonto bis ${isoToDe(skontoUntil(tmp))}: ${money(t.gross.subtract(sk))} €"
+                sumT.text = s
+            }
 
             fun redraw() {
                 posBox.removeAllViews()
@@ -822,17 +995,22 @@ class MainActivity : AppCompatActivity() {
                         redraw()
                     } }
                 }
-                sumT.text = "Summe: " + money(totals(tmp.copy(positions = inv.positions)).gross) + " €"
+                updSum()
             }
+            for (e in listOf(discE, skE, skDE)) e?.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) { updSum() }
+            })
             klein.setOnCheckedChangeListener { _, _ -> inv = collect(); redraw() }
-            col.addView(button("＋ Position") {
+            btnBox.addView(button("＋ Position") {
                 editPosition(Position(vat = if (klein.isChecked) 0.0 else data.defaultVat)) { np ->
                     inv = collect()
                     if (np != null) inv = inv.copy(positions = inv.positions + np)
                     redraw()
                 }
-            }, lp(8), )
-            col.addView(button("＋ Aus Katalog") {
+            }, lp(8))
+            btnBox.addView(button("＋ Aus Katalog") {
                 chooseFromCatalog { base ->
                     editPosition(if (klein.isChecked) base.copy(vat = 0.0) else base) { np ->
                         inv = collect()
@@ -841,7 +1019,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }, lp(8))
-            col.addView(sumT, lp(10))
             if (inv.positions.size == 1 && inv.positions[0].desc.isBlank() && inv.positions[0].price == 0.0) inv = inv.copy(positions = emptyList())
             redraw()
             cl.setOnClickListener {
@@ -853,10 +1030,12 @@ class MainActivity : AppCompatActivity() {
             col.addView(button("Weiter: Prüfen und senden", true) {
                 val c = collect()
                 if (c.date.isBlank()) { Toast.makeText(this, "Bitte ein gültiges Datum wählen.", Toast.LENGTH_SHORT).show(); return@button }
-                val withDue = if (c.dueDate.isBlank() || c.credit) c.copy(dueDate = plusDays(c.date, data.payDays)) else c
+                val withDue = if (c.dueDate.isBlank() || c.credit) c.copy(dueDate = plusDays(c.date, if (c.offer) 30 else data.payDays)) else c
                 val i = data.invoices.indexOfFirst { it.id == withDue.id }
                 if (i >= 0) data.invoices[i] = withDue else data.invoices.add(withDue)
                 data.freeNumbers.remove(withDue.number)
+                if (withDue.offerRef.isNotBlank()) data.invoices.indexOfFirst { it.offer && it.number == withDue.offerRef }
+                    .let { k -> if (k >= 0) data.invoices[k] = data.invoices[k].copy(convertedTo = withDue.number) }
                 persist(); backStack.clear(); viewInvoice(withDue)
             }, lp(18))
         }
@@ -998,45 +1177,99 @@ class MainActivity : AppCompatActivity() {
         val inv = data.invoices.firstOrNull { it.id == inv0.id } ?: inv0
         current = { viewInvoice(inv) }
         backStack.clear(); backStack.add { home() }
-        show((if (inv.credit) "Gutschrift " else "Rechnung ") + inv.number, { backStack.clear(); home() }) { col ->
+        show(docName(inv) + " " + inv.number, { backStack.clear(); home() }) { col ->
             val t = totals(inv)
             val c = card(col, 6)
             c.addView(tv(inv.buyer.name, 17f, INK, true))
             c.addView(tv("${inv.buyer.street}, ${inv.buyer.zip} ${inv.buyer.city}", 13f, DIM), lp(2))
-            c.addView(tv("Datum ${isoToDe(inv.date)}" + (if (inv.credit) "" else " · zahlbar bis ${isoToDe(inv.dueDate)}"), 13f, DIM), lp(4))
+            c.addView(tv("Datum ${isoToDe(inv.date)}" + (if (inv.offer) " · gültig bis ${isoToDe(inv.dueDate)}" else if (inv.credit) "" else " · zahlbar bis ${isoToDe(inv.dueDate)}"), 13f, DIM), lp(4))
+            if (inv.offerRef.isNotBlank()) c.addView(tv("Aus Angebot ${inv.offerRef}", 13f, DIM), lp(2))
             inv.positions.forEach { p -> c.addView(tv("• ${p.desc}: ${money(lineTotal(p))} €", 13f, INK), lp(4)) }
-            c.addView(tv("Netto ${money(t.net)} € · USt ${money(t.taxTotal)} €", 13f, DIM), lp(8))
+            if (t.allowance.signum() > 0) c.addView(tv("Rabatt ${dec(inv.discountPct)} %: −${money(t.allowance)} €", 13f, DIM), lp(8))
+            c.addView(tv("Netto ${money(t.net)} € · USt ${money(t.taxTotal)} €", 13f, DIM), lp(if (t.allowance.signum() > 0) 2 else 8))
             c.addView(tv("Gesamt ${money(t.gross)} €", 18f, GOLD, true), lp(2))
+            PdfRender.skontoLine(inv)?.let { c.addView(tv(it, 12f, DIM), lp(6)) }
+            if (inv.sign) c.addView(tv(if (data.signature.isNotBlank()) "Mit Unterschrift" else "Unterschrift gewünscht, aber noch keine gezeichnet (Mein Unternehmen)", 12f, DIM), lp(4))
+
+            if (inv.offer || !inv.credit) {
+                val sc = card(col, 10)
+                val (stTxt, stCol) = stateOf(inv)
+                sc.addView(tv(if (inv.offer) "Status" else "Zahlung", 12f, DIM))
+                sc.addView(tv(stTxt.replaceFirstChar { it.uppercase() }, 16f, stCol, true), lp(2))
+                if (!inv.offer) {
+                    val paid = paidSum(inv)
+                    if (paid.signum() > 0) sc.addView(tv("Bezahlt ${money(paid)} € von ${money(t.gross)} € · offen ${money(openAmount(inv))} €", 13f, INK), lp(4))
+                    inv.payments.forEach { p ->
+                        sc.addView(tv("• ${isoToDe(p.date)}: ${money(bd(p.amount))} €" + (if (p.discount > 0.0) " + Skonto ${money(bd(p.discount))} €" else "") + "  (tippen zum Löschen)", 13f, DIM).apply {
+                            setOnClickListener {
+                                AlertDialog.Builder(this@MainActivity).setMessage("Diesen Zahlungseingang löschen?")
+                                    .setPositiveButton("Löschen") { _, _ -> savePayments(inv, inv.payments - p) }.setNegativeButton("Abbrechen", null).show()
+                            }
+                        }, lp(6))
+                    }
+                    if (payState(inv) < 2) {
+                        sc.addView(button("Zahlungseingang erfassen", true) { addPayment(inv) }, lp(10))
+                        sc.addView(button("Voll bezahlt (heute)") { savePayments(inv, inv.payments + Payment(today(), openAmount(inv).toDouble(), 0.0)) }, lp(8))
+                    } else if (inv.payments.isEmpty()) {
+                        sc.addView(button("Als offen markieren") {
+                            val i = data.invoices.indexOfFirst { it.id == inv.id }
+                            if (i >= 0) { data.invoices[i] = inv.copy(paid = false); persist(); viewInvoice(data.invoices[i]) }
+                        }, lp(10))
+                    }
+                }
+            }
+
             val probs = problems(inv)
             if (probs.isNotEmpty()) {
                 val pc = card(col)
-                pc.addView(tv("Das fehlt noch für eine gültige E-Rechnung:", 14f, BAD, true))
+                pc.addView(tv(if (inv.offer) "Das fehlt noch für das Angebot:" else "Das fehlt noch für eine gültige E-Rechnung:", 14f, BAD, true))
                 probs.forEach { pc.addView(tv("• $it", 14f, BAD), lp(3)) }
-                pc.addView(button("Rechnung bearbeiten", true) { backStack.clear(); editInvoice(inv, false) }, lp(10))
+                pc.addView(button(docName(inv) + " bearbeiten", true) { backStack.clear(); editInvoice(inv, false) }, lp(10))
                 pc.addView(button("Mein Unternehmen ergänzen") { company() }, lp(8))
+            } else if (inv.offer) {
+                col.addView(button("Angebot als PDF senden", true) { export(inv, null) }, lp(10))
             } else {
                 col.addView(tv("Alle Pflichtangaben sind vorhanden.", 14f, GOOD), lp(10))
                 col.addView(button("XRechnung (XML) senden", true) { export(inv, Profile.XRECHNUNG) }, lp(10))
                 col.addView(button("ZUGFeRD (PDF mit XML) senden", true) { export(inv, Profile.ZUGFERD) }, lp(10))
                 col.addView(button("Nur lesbares PDF senden") { export(inv, null) }, lp(8))
             }
-            if (inv.exported) col.addView(tv("Diese Datei wurde schon erzeugt oder verschickt.", 13f, DIM), lp(14))
+            if (inv.offer) {
+                col.addView(button(if (inv.convertedTo.isBlank()) "In Rechnung umwandeln" else "Noch eine Rechnung daraus erstellen", inv.convertedTo.isBlank()) {
+                    val r = newInvoice(false).copy(
+                        buyer = inv.buyer, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef,
+                        orderRef = inv.orderRef, discountPct = inv.discountPct, skontoPct = inv.skontoPct, skontoDays = inv.skontoDays,
+                        offerRef = inv.number, sign = inv.sign
+                    )
+                    backStack.clear(); editInvoice(r, true)
+                }, lp(10))
+                if (inv.convertedTo.isNotBlank()) col.addView(tv("Daraus wurde Rechnung ${inv.convertedTo} erstellt.", 13f, GOOD), lp(6))
+                col.addView(button(if (inv.custSig.isBlank()) "Kunde unterschreibt jetzt (Annahme)" else "Kunden-Unterschrift neu aufnehmen") {
+                    drawSignature("Unterschrift des Kunden") { s ->
+                        val i = data.invoices.indexOfFirst { it.id == inv.id }
+                        if (i >= 0) { data.invoices[i] = inv.copy(custSig = s, custSigDate = today()); persist(); viewInvoice(data.invoices[i]) }
+                    }
+                }, lp(8))
+                if (inv.custSig.isNotBlank()) col.addView(button("Kunden-Unterschrift entfernen") {
+                    val i = data.invoices.indexOfFirst { it.id == inv.id }
+                    if (i >= 0) { data.invoices[i] = inv.copy(custSig = "", custSigDate = ""); persist(); viewInvoice(data.invoices[i]) }
+                }, lp(8))
+            }
+            if (inv.exported && !inv.offer) col.addView(tv("Diese Datei wurde schon erzeugt oder verschickt.", 13f, DIM), lp(14))
             col.addView(button("Bearbeiten") {
-                if (!inv.exported) { backStack.clear(); editInvoice(inv, false) }
+                if (!inv.exported || inv.offer) { backStack.clear(); editInvoice(inv, false) }
                 else AlertDialog.Builder(this).setTitle("Schon erzeugte Rechnung").setMessage("Von dieser Rechnung gibt es schon eine Datei. Wenn du sie änderst, weicht sie von der Datei im Archiv und beim Kunden ab. Richtig wäre eine Gutschrift (Storno) und eine neue Rechnung. Trotzdem ändern?")
                     .setPositiveButton("Trotzdem ändern") { _, _ -> backStack.clear(); editInvoice(inv, false) }.setNegativeButton("Abbrechen", null).show()
-            }, lp(if (inv.exported) 6 else 14))
-            if (!inv.credit) col.addView(button("Gutschrift dazu erstellen") {
-                val g = newInvoice(true).copy(buyer = inv.buyer, refNumber = inv.number, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef)
+            }, lp(if (inv.exported && !inv.offer) 6 else 14))
+            if (!inv.credit && !inv.offer) col.addView(button("Gutschrift dazu erstellen") {
+                val g = newInvoice(true).copy(buyer = inv.buyer, refNumber = inv.number, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef, discountPct = inv.discountPct)
                 backStack.clear(); editInvoice(g, true)
-            }, lp(8))
-            col.addView(button(if (inv.paid) "Als offen markieren" else "Als bezahlt markieren") {
-                val i = data.invoices.indexOfFirst { it.id == inv.id }
-                if (i >= 0) { data.invoices[i] = inv.copy(paid = !inv.paid); persist(); viewInvoice(data.invoices[i]) }
             }, lp(8))
             col.addView(button("Löschen") {
                 fun remove(withFiles: Boolean) {
                     data.invoices.removeAll { it.id == inv.id }
+                    if (inv.offerRef.isNotBlank()) data.invoices.indexOfFirst { it.offer && it.number == inv.offerRef && it.convertedTo == inv.number }
+                        .let { k -> if (k >= 0) data.invoices[k] = data.invoices[k].copy(convertedTo = "") }
                     if ((!inv.exported || withFiles) && inv.number.isNotBlank() && inv.number !in data.freeNumbers) data.freeNumbers.add(inv.number)
                     if (withFiles) Store.archiveDir(this).listFiles()?.filter { it.name.startsWith(safe(inv.number) + "_") || it.name == safe(inv.number) + ".pdf" }?.forEach { f ->
                         f.delete(); Backup.delete(this, f.name)
@@ -1044,7 +1277,7 @@ class MainActivity : AppCompatActivity() {
                     persist(); backStack.clear(); home()
                 }
                 val hasFiles = Store.archiveDir(this).listFiles()?.any { it.name.startsWith(safe(inv.number) + "_") || it.name == safe(inv.number) + ".pdf" } == true
-                if (!hasFiles) AlertDialog.Builder(this).setMessage("Diese Rechnung wirklich löschen?")
+                if (!hasFiles || inv.offer) AlertDialog.Builder(this).setMessage(if (inv.offer) "Dieses Angebot wirklich löschen?" else "Diese Rechnung wirklich löschen?")
                     .setPositiveButton("Löschen") { _, _ -> remove(false) }.setNegativeButton("Abbrechen", null).show()
                 else AlertDialog.Builder(this).setTitle("Rechnung löschen").setMessage("Zu dieser Rechnung gibt es Dateien im Archiv, die vielleicht beim Kunden sind. Löschst du die Dateien mit, wird die Nummer ${inv.number} wieder frei und neu vergeben. Das ist nur in Ordnung, wenn die Rechnung nie beim Kunden war. Sonst ist eine Gutschrift (Storno) richtig.")
                     .setPositiveButton("Rechnung und Dateien löschen") { _, _ -> remove(true) }
@@ -1058,7 +1291,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun export(inv: Invoice, profile: Profile?) {
         try {
-            val pdf = PdfRender.render(inv, Logo.load(this))
+            val pdf = PdfRender.render(inv, Logo.load(this), if (data.signature.isNotBlank()) PdfRender.decodeSig(data.signature) else null)
             val name: String
             val mime: String
             val bytes: ByteArray
@@ -1070,7 +1303,7 @@ class MainActivity : AppCompatActivity() {
                 Profile.ZUGFERD -> {
                     val xml = buildXml(inv, Profile.ZUGFERD).toByteArray(Charsets.UTF_8)
                     val icc = resources.openRawResource(R.raw.srgb).use { it.readBytes() }
-                    val emb = PdfEmbed.embed(pdf, xml, icc, (if (inv.credit) "Gutschrift " else "Rechnung ") + inv.number)
+                    val emb = PdfEmbed.embed(pdf, xml, icc, docName(inv) + " " + inv.number)
                     if (emb == null) { Toast.makeText(this, "Das ZUGFeRD-PDF konnte nicht erzeugt werden. Bitte XRechnung (XML) nutzen.", Toast.LENGTH_LONG).show(); return }
                     name = "${safe(inv.number)}_zugferd.pdf"; mime = "application/pdf"; bytes = emb
                 }
@@ -1084,7 +1317,7 @@ class MainActivity : AppCompatActivity() {
             val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                 type = mime; putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, (if (inv.credit) "Gutschrift " else "Rechnung ") + inv.number)
+                putExtra(Intent.EXTRA_SUBJECT, docName(inv) + " " + inv.number)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }, "Senden"))
         } catch (e: Exception) {
@@ -1163,5 +1396,48 @@ class MainActivity : AppCompatActivity() {
             col.addView(button("Weitere Apps") { Ui.openUrl(this, URL_APPS) }, lp(8))
             col.addView(tv("Eine Idee von autoknigge.de", 13f, DIM).apply { gravity = Gravity.CENTER }, lp(16))
         }
+    }
+}
+
+/** Zeichenfläche zum Unterschreiben mit dem Finger. */
+private class SigView(ctx: android.content.Context) : View(ctx) {
+    private val path = android.graphics.Path()
+    private val paint = android.graphics.Paint().apply {
+        color = Color.BLACK; style = android.graphics.Paint.Style.STROKE; strokeWidth = 6f; isAntiAlias = true
+        strokeJoin = android.graphics.Paint.Join.ROUND; strokeCap = android.graphics.Paint.Cap.ROUND
+    }
+    private var any = false
+
+    init { setBackgroundColor(Color.WHITE) }
+
+    override fun onDraw(c: android.graphics.Canvas) { c.drawPath(path, paint) }
+
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        parent?.requestDisallowInterceptTouchEvent(true)
+        when (e.action) {
+            android.view.MotionEvent.ACTION_DOWN -> { path.moveTo(e.x, e.y); path.lineTo(e.x + 0.1f, e.y); any = true }
+            android.view.MotionEvent.ACTION_MOVE -> path.lineTo(e.x, e.y)
+        }
+        invalidate()
+        return true
+    }
+
+    fun clear() { path.reset(); any = false; invalidate() }
+
+    /** Zugeschnittenes PNG mit transparentem Hintergrund (höchstens 500 Pixel breit) als Base64; null, wenn nichts gezeichnet wurde. */
+    fun toBase64(): String? {
+        if (!any || width <= 0 || height <= 0) return null
+        val bmp = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(bmp).drawPath(path, paint)
+        val r = android.graphics.RectF()
+        path.computeBounds(r, true)
+        val l = maxOf(0, (r.left - 10f).toInt()); val t = maxOf(0, (r.top - 10f).toInt())
+        val rr = minOf(width, (r.right + 10f).toInt()); val b = minOf(height, (r.bottom + 10f).toInt())
+        if (rr - l < 8 || b - t < 8) return null
+        var out = android.graphics.Bitmap.createBitmap(bmp, l, t, rr - l, b - t)
+        if (out.width > 500) out = android.graphics.Bitmap.createScaledBitmap(out, 500, maxOf(1, (out.height * 500f / out.width).toInt()), true)
+        val bo = java.io.ByteArrayOutputStream()
+        out.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bo)
+        return android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP)
     }
 }

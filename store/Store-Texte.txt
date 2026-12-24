@@ -25,6 +25,10 @@ DAS KANN DIE APP
 • Kleinunternehmer-Regelung (§ 19 UStG) mit passendem Hinweis
 • Firmenlogo auf der Rechnung
 • Firmendaten aus Briefbogen, Visitenkarte oder Rechnung einlesen: Foto oder PDF genügt, die Texterkennung läuft auf dem Handy, bei Absender und Kunde
+• Angebote schreiben und mit einem Tipp in eine Rechnung umwandeln
+• Zahlungseingänge erfassen (ganz oder teilweise), offene und überfällige Rechnungen im Blick
+• Rabatt und Skonto auf Angebot und Rechnung, auch in der E-Rechnung (XRechnung, ZUGFeRD)
+• Unterschrift mit dem Finger zeichnen, auch der Kunde kann ein Angebot direkt auf dem Handy annehmen
 • Katalogsuche: Gewerbe, Abkürzung oder Stichwort eintippen (auch mit Tippfehlern), und die App schlägt dir bis zu fünf passende Kataloge vor
 • GiroCode (QR-Code) am Seitenende: Der Kunde scannt ihn mit seiner Banking-App, und die Überweisung ist ausgefüllt
 • Positionskatalog mit Artikelnummern: Nummer oder die ersten Buchstaben eintippen, und die Position erscheint mit Einheit, Preis und Steuersatz

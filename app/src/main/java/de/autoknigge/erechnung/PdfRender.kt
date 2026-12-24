@@ -23,7 +23,23 @@ object PdfRender {
     private fun qtyText(v: Double): String =
         if (v == Math.floor(v)) v.toLong().toString() else String.format(java.util.Locale.GERMANY, "%.3f", v).trimEnd('0').trimEnd(',')
 
-    fun render(inv: Invoice, logo: android.graphics.Bitmap? = null): ByteArray {
+    fun decodeSig(b64: String): android.graphics.Bitmap? = try {
+        val b = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+        android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size)
+    } catch (e: Exception) { null }
+
+    fun docName(inv: Invoice) = if (inv.offer) "Angebot" else if (inv.credit) "Gutschrift" else "Rechnung"
+
+    /** Text zum Skonto für das PDF (null = kein Skonto vereinbart). */
+    fun skontoLine(inv: Invoice): String? {
+        val sk = skontoAmount(inv)
+        if (sk.signum() <= 0) return null
+        val pct = qtyText(inv.skontoPct)
+        return if (inv.offer) "Bei Zahlung der Rechnung innerhalb von ${inv.skontoDays} Tagen nach Rechnungsdatum gewähren wir $pct % Skonto."
+        else "Bei Zahlung bis ${fmtDate(skontoUntil(inv))} gewähren wir $pct % Skonto (${money(sk)} €). Zu zahlen sind dann ${money(totals(inv).gross.subtract(sk))} €."
+    }
+
+    fun render(inv: Invoice, logo: android.graphics.Bitmap? = null, sig: android.graphics.Bitmap? = null): ByteArray {
         val doc = PdfDocument()
         val t = totals(inv)
         val ink = Paint().apply { color = Color.BLACK; textSize = 10f; isAntiAlias = true }
@@ -82,14 +98,16 @@ object PdfRender {
                 if (v.isBlank()) return
                 cv.drawText(k, 330f, ry, small); cv.drawText(v, MR - ink.measureText(v), ry, ink); ry += 13f
             }
-            kv(if (inv.credit) "Gutschrift-Nr." else "Rechnungs-Nr.", inv.number)
+            kv(if (inv.offer) "Angebots-Nr." else if (inv.credit) "Gutschrift-Nr." else "Rechnungs-Nr.", inv.number)
             kv("Datum", fmtDate(inv.date))
-            kv("Leistungsdatum", fmtDate(inv.serviceDate.ifBlank { inv.date }))
-            if (inv.credit) kv("zu Rechnung", inv.refNumber) else kv("Zahlbar bis", fmtDate(inv.dueDate.ifBlank { inv.date }))
+            if (!inv.offer) kv("Leistungsdatum", fmtDate(inv.serviceDate.ifBlank { inv.date }))
+            if (inv.offer) kv("Gültig bis", fmtDate(inv.dueDate.ifBlank { inv.date }))
+            else if (inv.credit) kv("zu Rechnung", inv.refNumber) else kv("Zahlbar bis", fmtDate(inv.dueDate.ifBlank { inv.date }))
+            if (inv.offerRef.isNotBlank()) kv("Angebot", inv.offerRef)
             kv("Referenz", inv.buyerRef.ifBlank { inv.buyer.leitweg })
             kv("Bestellnr.", inv.orderRef)
             y = maxOf(by, ry) + 24
-            cv.drawText(if (inv.credit) "Gutschrift ${inv.number}" else "Rechnung ${inv.number}", ML, y, title)
+            cv.drawText("${docName(inv)} ${inv.number}", ML, y, title)
             y += 26
         }
 
@@ -128,16 +146,22 @@ object PdfRender {
             val pl = if (strong) rightBold else right
             cv.drawText(label, 440f, y, pl); cv.drawText(money(v) + " €", MR, y, pl); y += 14f
         }
+        if (t.allowance.signum() > 0) {
+            sum("Summe der Positionen", t.lineSum)
+            sum("Rabatt ${qtyText(inv.discountPct)} %", t.allowance.negate())
+        }
         sum("Nettobetrag", t.net)
         if (inv.kleinunternehmer) {
             // keine Steuerzeilen
         } else t.taxes.forEach { sum("USt ${qtyText(it.rate.toDouble())} % auf ${money(it.basis)}", it.tax) }
-        y += 2; sum(if (inv.credit) "Gutschriftbetrag" else "Rechnungsbetrag", t.gross, true)
+        y += 2; sum(if (inv.offer) "Angebotssumme" else if (inv.credit) "Gutschriftbetrag" else "Rechnungsbetrag", t.gross, true)
         y += 14
         val notes = mutableListOf<String>()
         if (inv.kleinunternehmer) notes += "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet."
         if (inv.note.isNotBlank()) notes += inv.note.trim()
-        if (!inv.credit) notes += "Bitte überweisen Sie den Betrag bis ${fmtDate(inv.dueDate.ifBlank { inv.date })} unter Angabe der Rechnungsnummer auf das unten genannte Konto."
+        if (inv.offer) notes += "Dieses Angebot ist gültig bis ${fmtDate(inv.dueDate.ifBlank { inv.date })}."
+        skontoLine(inv)?.let { notes += it }
+        if (!inv.credit && !inv.offer) notes += "Bitte überweisen Sie den Betrag bis ${fmtDate(inv.dueDate.ifBlank { inv.date })} unter Angabe der Rechnungsnummer auf das unten genannte Konto."
         for (n in notes) {
             for (part in n.split("\n")) {
                 var cur = ""
@@ -148,6 +172,29 @@ object PdfRender {
                 if (cur.isNotEmpty()) { if (y > 770) cv = newPage(); cv.drawText(cur, ML, y, ink); y += 12f }
             }
             y += 4
+        }
+        val custBmp = if (inv.custSig.isNotBlank()) decodeSig(inv.custSig) else null
+        val showIssuer = inv.sign && sig != null
+        if (showIssuer || inv.offer) {
+            if (y > 690) cv = newPage()
+            y += 10
+            val top = y
+            val boxH = 46f
+            val dark = Paint(line).apply { color = Color.GRAY }
+            fun put(b: android.graphics.Bitmap, x: Float) {
+                val sc = minOf(190f / b.width, boxH / b.height)
+                val w = b.width * sc; val h = b.height * sc
+                cv.drawBitmap(b, null, android.graphics.RectF(x, top + boxH - h, x + w, top + boxH), Paint(Paint.FILTER_BITMAP_FLAG))
+            }
+            if (showIssuer) put(sig!!, ML)
+            cv.drawLine(ML, top + boxH + 2, ML + 200f, top + boxH + 2, dark)
+            cv.drawText(if (inv.offer) "Unterschrift ${inv.seller.name}".take(48) else "Unterschrift", ML, top + boxH + 14, small)
+            if (inv.offer) {
+                if (custBmp != null) put(custBmp, 330f)
+                cv.drawLine(330f, top + boxH + 2, 330f + 200f, top + boxH + 2, dark)
+                cv.drawText(if (inv.custSigDate.isNotBlank()) "Angenommen am ${fmtDate(inv.custSigDate)}" else "Angenommen: Datum, Unterschrift Kunde", 330f, top + boxH + 14, small)
+            }
+            y = top + boxH + 24
         }
         epcPayload(inv)?.let { payload ->
             try {
