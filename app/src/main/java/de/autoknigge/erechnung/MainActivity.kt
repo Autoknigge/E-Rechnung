@@ -1241,6 +1241,8 @@ class MainActivity : AppCompatActivity() {
             val dueE = if (!inv.credit) dateField(dueBox, if (inv.offer) "Gültig bis" else "Zahlbar bis", inv.dueDate.ifBlank { plusDays(inv.date, if (inv.offer) 30 else data.payDays) }) else null
             val buyerRefE = field(col, "Leitweg-ID / Referenz des Kunden (optional)", inv.buyerRef.ifBlank { inv.buyer.leitweg })
             val orderE = field(col, "Bestellnummer des Kunden (optional)", inv.orderRef)
+            val plateE = field(col, "Kfz-Kennzeichen (nur bei Arbeiten am Fahrzeug, optional)", inv.plate, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+            val propE = field(col, "Adresse der Immobilie / des Objekts (wenn die Arbeit ein Objekt betrifft, optional)", inv.propertyAddr, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
             val klein = CheckBox(this).apply {
                 text = "Kleinunternehmer (§ 19 UStG): ohne Umsatzsteuer"; setTextColor(INK); isChecked = inv.kleinunternehmer
             }
@@ -1284,7 +1286,7 @@ class MainActivity : AppCompatActivity() {
                     number = numberE.text.toString().trim(), refNumber = refE?.text?.toString()?.trim() ?: "",
                     date = deToIso(dateE.text.toString()), serviceDate = svcE?.let { deToIso(it.text.toString()) } ?: inv.serviceDate,
                     dueDate = dueE?.let { deToIso(it.text.toString()) } ?: inv.dueDate,
-                    buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(),
+                    buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(), plate = plateE.text.toString().trim().uppercase(), propertyAddr = propE.text.toString().trim(),
                     kleinunternehmer = klein.isChecked, note = noteE.text.toString().trim(), seller = data.company,
                     discountPct = numOf(discE).coerceIn(0.0, 100.0), skontoPct = sp, skontoDays = if (sp > 0.0) sd else 0,
                     sign = signCb.isChecked, payMethod = method
@@ -1606,7 +1608,7 @@ class MainActivity : AppCompatActivity() {
                 col.addView(button(if (inv.convertedTo.isBlank()) "In Rechnung umwandeln" else "Noch eine Rechnung daraus erstellen", inv.convertedTo.isBlank()) {
                     val r = newInvoice(false).copy(
                         buyer = inv.buyer, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef,
-                        orderRef = inv.orderRef, discountPct = inv.discountPct, skontoPct = inv.skontoPct, skontoDays = inv.skontoDays,
+                        orderRef = inv.orderRef, plate = inv.plate, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct, skontoPct = inv.skontoPct, skontoDays = inv.skontoDays,
                         offerRef = inv.number, sign = inv.sign, payMethod = inv.payMethod
                     )
                     backStack.clear(); editInvoice(r, true)

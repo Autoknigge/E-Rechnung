@@ -55,6 +55,9 @@ data class Invoice(
     val kleinunternehmer: Boolean = false,
     val buyerRef: String = "",
     val orderRef: String = "",
+    /** Bezug zum Auftrag: Kfz-Kennzeichen (bei Fahrzeugen) bzw. Adresse der Immobilie / des Objekts */
+    val plate: String = "",
+    val propertyAddr: String = "",
     val paid: Boolean = false,
     /** Gutschrift (Typ 381) statt Rechnung (380) */
     val credit: Boolean = false,
@@ -246,6 +249,8 @@ fun buildXml(inv: Invoice, profile: Profile): String {
     sb.append("<rsm:ExchangedDocument><ram:ID>${esc(inv.number)}</ram:ID><ram:TypeCode>${if (inv.credit) 381 else 380}</ram:TypeCode>")
     sb.append("<ram:IssueDateTime><udt:DateTimeString format=\"102\">${d8(inv.date)}</udt:DateTimeString></ram:IssueDateTime>")
     val notes = mutableListOf<String>()
+    if (inv.plate.isNotBlank()) notes += "Fahrzeug, Kennzeichen: " + inv.plate.trim()
+    if (inv.propertyAddr.isNotBlank()) notes += "Objekt: " + inv.propertyAddr.trim()
     if (inv.note.isNotBlank()) notes += inv.note.trim()
     if (inv.kleinunternehmer) notes += "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet."
     for (n in notes) sb.append("<ram:IncludedNote><ram:Content>${esc(n)}</ram:Content></ram:IncludedNote>")
