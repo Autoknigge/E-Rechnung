@@ -2,6 +2,10 @@ package de.autoknigge.erechnung
 
 import android.app.DatePickerDialog
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -184,6 +188,7 @@ class MainActivity : AppCompatActivity() {
     private val scanCamera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) scanPhoto?.let { runScan(it) } }
 
     private var vehApply: ((VehicleData) -> Unit)? = null
+    private var holderCb: ((Party) -> Unit)? = null
     private fun launchCamera() {
         try {
             val dir = File(cacheDir, "teilen").apply { mkdirs() }
@@ -197,19 +202,32 @@ class MainActivity : AppCompatActivity() {
     private fun runScan(uri: Uri) {
         val veh = vehApply; vehApply = null
         Toast.makeText(this, if (veh != null) "Lese Fahrzeugschein …" else "Lese Briefbogen …", Toast.LENGTH_SHORT).show()
-        Scan.readText(this, uri) { text ->
+        val handler: (String?) -> Unit = handler@{ text ->
             if (veh != null) {
                 val v = if (text.isNullOrBlank()) VehicleData() else VehicleParser.parse(text)
                 val n = VehicleParser.count(v)
-                if (n == 0) Toast.makeText(this, "Keine Fahrzeugdaten erkannt. Bitte ein schärferes Foto der Zulassungsbescheinigung Teil I versuchen oder von Hand eintragen.", Toast.LENGTH_LONG).show()
-                else {
-                    veh(v); Toast.makeText(this, "$n Angaben eingetragen. Bitte kurz prüfen.", Toast.LENGTH_LONG).show()
-                    if (v.plates.size > 1) {
+                val raw = text ?: ""
+                fun showRaw() {
+                    val sv = ScrollView(this).apply { addView(TextView(this@MainActivity).apply { this.text = raw.ifBlank { "(kein Text erkannt)" }; textSize = 12f; setTextColor(INK); setPadding(dp(18), dp(10), dp(18), dp(10)); setTextIsSelectable(true) }) }
+                    AlertDialog.Builder(this).setTitle("Erkannter Text").setView(sv).setPositiveButton("OK", null).show()
+                }
+                if (n == 0) {
+                    AlertDialog.Builder(this).setTitle("Nichts erkannt")
+                        .setMessage("Aus dem Foto konnten keine Fahrzeugdaten gelesen werden. Bitte ein schärferes Foto der aufgeklappten Zulassungsbescheinigung versuchen oder von Hand eintragen.")
+                        .setPositiveButton("OK", null).setNeutralButton("Erkannten Text zeigen") { _, _ -> showRaw() }.show()
+                } else {
+                    veh(v)
+                    val sum = listOf("Kennzeichen" to v.plate, "FIN" to v.fin, "Erstzulassung" to v.ez, "Hersteller / Typ" to v.make, "HSN" to v.hsn, "TSN" to v.tsn,
+                        "Halter" to (v.holder?.let { it.name + ", " + it.street + ", " + it.zip + " " + it.city } ?: "")).joinToString("\n") { (k, x) -> "$k: " + x.ifBlank { "nicht gefunden" } }
+                    val b = AlertDialog.Builder(this).setTitle("Gelesen, bitte prüfen").setMessage(sum + "\n\nFehlendes oder Falsches trägst du von Hand ein.")
+                        .setPositiveButton("OK") { _, _ -> v.holder?.let { h -> holderCb?.invoke(h) } }.setNeutralButton("Erkannten Text zeigen") { _, _ -> showRaw() }
+                    if (v.plates.size > 1) b.setNegativeButton("Anderes Kennzeichen") { _, _ ->
                         val opts = (v.plates + "Keins davon").toTypedArray()
                         AlertDialog.Builder(this).setTitle("Welches ist das Kennzeichen?").setItems(opts) { _, w -> if (w < v.plates.size) veh(VehicleData(plate = v.plates[w])) }.show()
                     }
+                    b.show()
                 }
-                return@readText
+                return@handler
             }
             if (text.isNullOrBlank()) {
                 Toast.makeText(this, "Es konnte kein Text erkannt werden. Bitte ein schärferes, gut beleuchtetes Foto versuchen.", Toast.LENGTH_LONG).show()
@@ -220,6 +238,7 @@ class MainActivity : AppCompatActivity() {
                 else { scanApply?.invoke(p); Toast.makeText(this, "$n Angaben eingetragen. Bitte kurz prüfen.", Toast.LENGTH_LONG).show() }
             }
         }
+        if (veh != null) Scan.readLayoutText(this, uri, handler) else Scan.readText(this, uri, handler)
     }
 
     private fun persist() = Store.save(this, data)
@@ -251,6 +270,7 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences("sicherung", MODE_PRIVATE).let { if (it.getBoolean("remind", false) || it.getBoolean("offer_remind", true) || it.getBoolean("overdue_remind", true)) BackupReminder.schedule(this, true) }
         val start: () -> Unit = {
             home()
+            if (data.catalog.isEmpty() && data.catalogName.isNotBlank()) reloadCatalogByName(data.catalogName)
             if (pendingBackup) { pendingBackup = false; sendBackup() }
             else if (Backup.tree(this) == null && data.invoices.isEmpty() && data.customers.isEmpty() && data.company.name.isBlank()) askFolder()
             Unit
@@ -468,23 +488,38 @@ class MainActivity : AppCompatActivity() {
                 }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(if (k < 3) 6 else 0) })
             }
             col.addView(chips, lp(6))
-            val shown = data.invoices.filter {
-                when (homeFilter) {
-                    1 -> it in receivable
-                    2 -> !it.credit && !it.offer && payState(it) == 2
-                    3 -> it.offer
-                    else -> true
+            val searchE = field(col, "Suchen: Name, Kennzeichen, Nummer, Ort, Telefon …", homeQuery, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+            val listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(listBox, lp(0))
+            fun renderList() {
+                listBox.removeAllViews()
+                val q = homeQuery
+                val shown = data.invoices.filter {
+                    (when (homeFilter) {
+                        1 -> it in receivable
+                        2 -> !it.credit && !it.offer && payState(it) == 2
+                        3 -> it.offer
+                        else -> true
+                    }) && (q.isBlank() || matchesInvoice(it, q))
+                }
+                if (shown.isEmpty()) listBox.addView(tv(if (data.invoices.isEmpty()) "Noch keine Rechnung." else "Nichts in dieser Auswahl.", 14f, DIM), lp(8))
+                for (inv in shown.sortedByDescending { it.date + it.number }) {
+                    val c = card(listBox, 8)
+                    val (state, stateColor) = stateOf(inv)
+                    c.addView(tv(docName(inv) + " " + inv.number, 16f, INK, true))
+                    c.addView(tv("${inv.buyer.name} · ${isoToDe(inv.date)}", 13f, DIM), lp(2))
+                    val veh = listOf(inv.vehMake, inv.plate).filter { it.isNotBlank() }.joinToString(" · ")
+                    if (veh.isNotBlank()) c.addView(tv("🚗 $veh", 13f, DIM), lp(2))
+                    c.addView(tv("${gross(inv)} · $state", 14f, stateColor), lp(2))
+                    c.setOnClickListener { viewInvoice(inv) }
                 }
             }
-            if (shown.isEmpty()) col.addView(tv(if (data.invoices.isEmpty()) "Noch keine Rechnung." else "Nichts in dieser Auswahl.", 14f, DIM), lp(8))
-            for (inv in shown.sortedByDescending { it.date + it.number }) {
-                val c = card(col, 8)
-                val (state, stateColor) = stateOf(inv)
-                c.addView(tv(docName(inv) + " " + inv.number, 16f, INK, true))
-                c.addView(tv("${inv.buyer.name} · ${isoToDe(inv.date)}", 13f, DIM), lp(2))
-                c.addView(tv("${gross(inv)} · $state", 14f, stateColor), lp(2))
-                c.setOnClickListener { viewInvoice(inv) }
-            }
+            renderList()
+            searchE.addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(s: android.text.Editable?) { homeQuery = s?.toString().orEmpty(); renderList() }
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            })
             val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(row, lp(18))
             row.addView(button("Kunden") { customers() })
@@ -606,6 +641,23 @@ class MainActivity : AppCompatActivity() {
                 }
             }.start()
         }
+    }
+
+    /** Ist der Katalog leer, aber sein Name noch bekannt (z. B. nach Neuinstallation und Wiederherstellung), wird er selbstständig neu geladen. */
+    private fun reloadCatalogByName(name: String) {
+        Thread {
+            val parsed = try {
+                val a = org.json.JSONObject(fetch(KATALOG_URL + "index.json") ?: "").getJSONArray("kataloge")
+                val e = (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("name").equals(name, true) }
+                e?.let { fetch(KATALOG_URL + it.optString("datei")) }?.let { Store.parseCatalog(it) }
+            } catch (e: Exception) { null }
+            runOnUiThread {
+                if (parsed != null && parsed.second.isNotEmpty() && data.catalog.isEmpty()) {
+                    mergeCatalog(parsed.second, parsed.first)
+                    Toast.makeText(this, "Katalog „${parsed.first}“ wieder geladen.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
     }
 
     private fun loadCatalogFile(file: String) {
@@ -1201,17 +1253,56 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var homeQuery = ""
+    private var custQuery = ""
+
+    /** Alle Suchwörter müssen vorkommen; Kennzeichen auch ohne Bindestrich/Leerzeichen (B XY 123 = B-XY123). */
+    private fun matchAll(hay: String, q: String): Boolean {
+        val h = hay.lowercase(); val hc = h.filter { it.isLetterOrDigit() }
+        val qc = q.lowercase().filter { it.isLetterOrDigit() }
+        if (qc.length >= 4 && hc.contains(qc)) return true
+        return q.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }.all { t ->
+            h.contains(t) || (t.filter { it.isLetterOrDigit() }.let { c -> c.length >= 2 && hc.contains(c) })
+        }
+    }
+
+    private fun matchesInvoice(i: Invoice, q: String): Boolean {
+        val cu = customerOf(i.buyer)
+        val vs = cu?.vehicles.orEmpty().joinToString(" ") { it.plate + " " + it.fin + " " + it.make }
+        val b = i.buyer
+        return matchAll(listOf(i.number, i.refNumber, b.name, b.contact, b.street, b.zip, b.city, b.phone, b.mobile, b.email, i.plate, i.fin, i.vehMake, i.propertyAddr, i.note, vs).joinToString(" "), q)
+    }
+
     private fun customers() {
         current = { customers() }
         backStack.add { home() }
         show("Kunden", { backStack.removeLastOrNull(); home() }) { col ->
             col.addView(button("＋ Neuer Kunde", true) { editCustomer(null) }, lp(8))
             if (data.customers.isEmpty()) col.addView(tv("Noch kein Kunde.", 14f, DIM), lp(10))
-            for (cu in data.customers.sortedBy { it.name.lowercase() }) {
-                val c = card(col, 8)
-                c.addView(tv(cu.name, 16f, INK, true))
-                c.addView(tv("${cu.street}, ${cu.zip} ${cu.city}", 13f, DIM), lp(2))
-                c.setOnClickListener { editCustomer(cu) }
+            else {
+                val sE = field(col, "Suchen: Name, Kennzeichen, Ort, Telefon …", custQuery, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+                val lb = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                col.addView(lb, lp(0))
+                fun render() {
+                    lb.removeAllViews()
+                    val hits = data.customers.filter { cu -> custQuery.isBlank() || matchAll(listOf(cu.name, cu.contact, cu.street, cu.zip, cu.city, cu.phone, cu.mobile, cu.email, cu.vehicles.joinToString(" ") { it.plate + " " + it.fin + " " + it.make }).joinToString(" "), custQuery) }
+                    if (hits.isEmpty()) lb.addView(tv("Kein Kunde gefunden.", 14f, DIM), lp(8))
+                    for (cu in hits.sortedBy { it.name.lowercase() }) {
+                        val c = card(lb, 8)
+                        c.addView(tv(cu.name, 16f, INK, true))
+                        c.addView(tv("${cu.street}, ${cu.zip} ${cu.city}", 13f, DIM), lp(2))
+                        val ph = listOf(cu.phone, cu.mobile).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (ph.isNotBlank()) c.addView(tv(ph, 13f, DIM), lp(2))
+                        if (cu.vehicles.isNotEmpty()) c.addView(tv("🚗 " + cu.vehicles.joinToString(", ") { it.label }, 13f, DIM), lp(2))
+                        c.setOnClickListener { editCustomer(cu) }
+                    }
+                }
+                render()
+                sE.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun afterTextChanged(s: android.text.Editable?) { custQuery = s?.toString().orEmpty(); render() }
+                    override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                })
             }
         }
     }
@@ -1221,8 +1312,33 @@ class MainActivity : AppCompatActivity() {
         backStack.add { if (after == null) customers() else home() }
         show(if (cu == null) "Neuer Kunde" else "Kunde bearbeiten", { backStack.removeLastOrNull(); if (after == null) customers() else home() }) { col ->
             val read = partyForm(col, cu ?: Party(), false)
+            var vl = cu?.vehicles.orEmpty()
+            val vbox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            fun drawVeh() {
+                vbox.removeAllViews()
+                vbox.addView(tv("Fahrzeuge dieses Kunden", 15f, GOLD, true), lp(14, 2))
+                if (vl.isEmpty()) vbox.addView(tv("Noch keins. Fahrzeuge werden automatisch gemerkt, sobald du eine Rechnung mit Fahrzeugdaten speicherst.", 12f, DIM), lp(2))
+                vl.forEachIndexed { k, v ->
+                    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                    row.addView(tv(v.label + (if (v.fin.isNotBlank()) "\nFIN " + v.fin else "") + (if (v.hu.isNotBlank()) "\nHU (TÜV) bis " + v.hu else ""), 13f, INK), LinearLayout.LayoutParams(0, WRAP, 1f))
+                    row.addView(tv("✕", 20f, BAD, true).apply { setPadding(dp(14), dp(6), dp(6), dp(6)); setOnClickListener { vl = vl.filterIndexed { x, _ -> x != k }; drawVeh() } })
+                    vbox.addView(row, lp(6))
+                }
+                vbox.addView(button("＋ Fahrzeug eintragen") {
+                    val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
+                    val mk = field(box, "Hersteller und Modell", ""); val pl = field(box, "Kennzeichen", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+                    val fn = field(box, "FIN (optional)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+                    AlertDialog.Builder(this).setTitle("Fahrzeug eintragen").setView(ScrollView(this).apply { addView(box) })
+                        .setPositiveButton("Speichern") { _, _ ->
+                            val nv = Vehicle(pl.text.toString().trim().uppercase(), fn.text.toString().replace(" ", "").trim().uppercase(), mk.text.toString().trim())
+                            if (nv.plate.isNotBlank() || nv.fin.isNotBlank() || nv.make.isNotBlank()) { vl = vl + nv; drawVeh() }
+                        }.setNegativeButton("Abbrechen", null).show()
+                }, lp(6))
+            }
+            drawVeh()
+            if (data.vehicleMode || vl.isNotEmpty()) col.addView(vbox, lp(0))
             col.addView(button("Speichern", true) {
-                val np = read()
+                val np = read().copy(vehicles = vl)
                 if (np.name.isBlank()) { Toast.makeText(this, "Bitte einen Namen eintragen.", Toast.LENGTH_SHORT).show(); return@button }
                 if (cu != null) { val i = data.customers.indexOf(cu); if (i >= 0) data.customers[i] = np } else data.customers.add(np)
                 persist(); backStack.clear()
@@ -1273,6 +1389,7 @@ class MainActivity : AppCompatActivity() {
             val orderE = field(col, "Bestellnummer des Kunden (optional)", inv.orderRef)
             val vehBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             vehBox.addView(tv("Fahrzeug (alles optional)", 14f, GOLD, true), lp(10, 2))
+            val ownVeh = customerOf(inv.buyer)?.vehicles.orEmpty()
             val makeE = field(vehBox, "Hersteller und Modell", inv.vehMake)
             val plateE = field(vehBox, "Kfz-Kennzeichen", inv.plate, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             val finE = field(vehBox, "Fahrzeug-Identifizierungsnummer (FIN)", inv.fin, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
@@ -1302,8 +1419,13 @@ class MainActivity : AppCompatActivity() {
                 if (v.ez.isNotBlank()) ezE.setText(v.ez)
                 if (v.hsn.isNotBlank()) hsnE.setText(v.hsn)
                 if (v.tsn.isNotBlank()) tsnE.setText(v.tsn)
-                v.holder?.let { holderHandler?.invoke(it) }
             }
+            if (ownVeh.isNotEmpty()) vehBox.addView(button("Gespeichertes Fahrzeug des Kunden wählen (${ownVeh.size})  ▾") {
+                AlertDialog.Builder(this).setTitle("Fahrzeug wählen").setItems(ownVeh.map { it.label }.toTypedArray()) { _, w ->
+                    val v = ownVeh[w]
+                    makeE.setText(v.make); plateE.setText(v.plate); finE.setText(v.fin); ezE.setText(v.ez); hsnE.setText(v.hsn); tsnE.setText(v.tsn); huE.setText(v.hu)
+                }.show()
+            }, lp(6))
             vehBox.addView(tv("Einfach: Zulassungsbescheinigung Teil I (Fahrzeugschein) fotografieren oder als Foto/PDF wählen. Die Daten werden direkt auf dem Handy erkannt und nicht hochgeladen.", 12f, DIM), lp(2))
             vehBox.addView(button("📷  Fahrzeugschein fotografieren") {
                 AlertDialog.Builder(this).setTitle("So gelingt das Foto")
@@ -1452,6 +1574,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     .setNegativeButton("Nein", null).show()
             }
+            holderCb = holderHandler
             fun save(c: Invoice) {
                 val withDue = if (c.credit || (c.dueDate.isBlank() && c.payMethod == "transfer")) c.copy(dueDate = plusDays(c.date, if (c.offer) 30 else data.payDays))
                     else if (!c.offer && c.payMethod != "transfer") c.copy(dueDate = c.date) else c
@@ -1464,6 +1587,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (withDue.offerRef.isNotBlank()) data.invoices.indexOfFirst { it.offer && it.number == withDue.offerRef }
                     .let { k -> if (k >= 0) data.invoices[k] = data.invoices[k].copy(convertedTo = withDue.number) }
+                rememberVehicle(withDue)
                 persist(); backStack.clear(); viewInvoice(withDue)
             }
             col.addView(button("Weiter: Prüfen und senden", true) {
@@ -1478,6 +1602,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun editInvoiceKeep(inv: Invoice, isNew: Boolean) { backStack.removeLastOrNull(); editInvoice(inv, isNew) }
+
+    /** Das gespeicherte Kundenkonto zu einer Rechnungsanschrift (Name und PLZ). */
+    private fun customerOf(p: Party): Party? = data.customers.firstOrNull { it.name.equals(p.name, true) && it.zip == p.zip }
+
+    /** Fahrzeug der Rechnung beim Kunden merken (neu anlegen oder ergänzen), damit es beim nächsten Mal zur Auswahl steht. */
+    private fun rememberVehicle(inv: Invoice) {
+        if (inv.plate.isBlank() && inv.fin.isBlank()) return
+        val cu = customerOf(inv.buyer) ?: return
+        val v = Vehicle(inv.plate.trim(), inv.fin.trim(), inv.vehMake.trim(), inv.vehEz.trim(), inv.hsn.trim(), inv.tsn.trim(), inv.huDate.trim())
+        val list = cu.vehicles.toMutableList()
+        val k = list.indexOfFirst { it.same(v) }
+        if (k >= 0) { val o = list[k]; list[k] = Vehicle(v.plate.ifBlank { o.plate }, v.fin.ifBlank { o.fin }, v.make.ifBlank { o.make }, v.ez.ifBlank { o.ez }, v.hsn.ifBlank { o.hsn }, v.tsn.ifBlank { o.tsn }, v.hu.ifBlank { o.hu }) } else list.add(v)
+        val i = data.customers.indexOf(cu)
+        if (i >= 0) data.customers[i] = cu.copy(vehicles = list)
+    }
 
     private fun chooseCustomer(done: (Party) -> Unit) {
         val items = data.customers.sortedBy { it.name.lowercase() }
@@ -1798,10 +1937,38 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ Verschlüsselte Sicherung
 
+    /** Passwortfeld mit Auge rechts: Tippen zeigt oder verbirgt die Eingabe zur Kontrolle. */
     private fun passwordField(hint: String): EditText = EditText(this).apply {
         this.hint = hint
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val hidden = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val shown = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        inputType = hidden
         setTextColor(INK); setHintTextColor(DIM)
+        fun eye(open: Boolean): android.graphics.drawable.Drawable {
+            val sz = dp(28)
+            val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+            val cv = Canvas(bmp)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (open) GOLD else DIM; style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat() }
+            val r = RectF(dp(2).toFloat(), sz * 0.28f, sz - dp(2).toFloat(), sz * 0.72f)
+            cv.drawOval(r, p)
+            p.style = Paint.Style.FILL; cv.drawCircle(sz / 2f, sz / 2f, sz * 0.12f, p)
+            if (!open) { p.style = Paint.Style.STROKE; cv.drawLine(dp(4).toFloat(), sz - dp(5).toFloat(), sz - dp(4).toFloat(), dp(5).toFloat(), p) }
+            return android.graphics.drawable.BitmapDrawable(resources, bmp).apply { setBounds(0, 0, sz, sz) }
+        }
+        var vis = false
+        fun apply() {
+            val sel = selectionEnd
+            inputType = if (vis) shown else hidden
+            setSelection(sel.coerceIn(0, text?.length ?: 0))
+            setCompoundDrawables(null, null, eye(vis), null)
+        }
+        compoundDrawablePadding = dp(8)
+        setCompoundDrawables(null, null, eye(false), null)
+        setOnTouchListener { v, ev ->
+            if (ev.action == android.view.MotionEvent.ACTION_UP && ev.x >= v.width - paddingRight - dp(44)) {
+                vis = !vis; apply(); true
+            } else false
+        }
     }
 
     private fun setBackupPassword(done: () -> Unit) {

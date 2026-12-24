@@ -83,4 +83,56 @@ object Scan {
                 .addOnFailureListener { failed++; if (--left == 0) finish() }
         }
     }
+
+    /**
+     * Wie [readText], ordnet aber die erkannten Zeilen nach ihrer Lage: Bei einem Querformat-Foto des aufgeklappten
+     * Fahrzeugscheins wird in drei Blätter (links, Mitte, rechts) getrennt, jedes von oben nach unten gelesen, und
+     * Beschriftung und Wert in derselben Zeile werden zusammengezogen.
+     */
+    fun readLayoutText(ctx: Context, uri: Uri, done: (String?) -> Unit) {
+        val bmps = try { bitmaps(ctx, uri) } catch (e: Throwable) { emptyList() }
+        if (bmps.isEmpty()) { done(null); return }
+        val rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val texts = arrayOfNulls<String>(bmps.size)
+        var left = bmps.size
+        var failed = 0
+        fun finish() {
+            rec.close()
+            val all = texts.filterNotNull().joinToString("\n")
+            done(if (all.isBlank() && failed == bmps.size) null else all)
+        }
+        bmps.forEachIndexed { i, b ->
+            rec.process(InputImage.fromBitmap(b, 0))
+                .addOnSuccessListener { t ->
+                    texts[i] = try { layout(t, b.width, b.height) } catch (e: Throwable) { t.text }
+                    if (--left == 0) finish()
+                }
+                .addOnFailureListener { failed++; if (--left == 0) finish() }
+        }
+    }
+
+    private class L(val text: String, val cx: Float, val cy: Float, val h: Float, val left: Float)
+
+    private fun layout(t: com.google.mlkit.vision.text.Text, w: Int, h: Int): String {
+        val lines = ArrayList<L>()
+        for (b in t.textBlocks) for (l in b.lines) {
+            val r = l.boundingBox ?: continue
+            lines.add(L(l.text, r.exactCenterX(), r.exactCenterY(), r.height().toFloat().coerceAtLeast(8f), r.left.toFloat()))
+        }
+        if (lines.isEmpty()) return t.text
+        val panels = if (w > h * 1.35f) 3 else 1
+        val out = StringBuilder()
+        for (p in 0 until panels) {
+            val part = lines.filter { minOf(panels - 1, (it.cx / (w / panels.toFloat())).toInt()) == p }.sortedBy { it.cy }
+            if (part.isEmpty()) continue
+            if (panels > 1) out.append("### Blatt ${p + 1}\n")
+            val rows = ArrayList<MutableList<L>>()
+            for (l in part) {
+                val row = rows.lastOrNull()
+                if (row != null && kotlin.math.abs(l.cy - row.map { it.cy }.average().toFloat()) < 0.55f * row.maxOf { it.h }) row.add(l) else rows.add(mutableListOf(l))
+            }
+            for (row in rows) out.append(row.sortedBy { it.left }.joinToString("  ") { it.text.replace("\n", " ") }).append('\n')
+        }
+        return out.toString()
+    }
 }

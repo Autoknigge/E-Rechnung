@@ -25,8 +25,21 @@ data class Party(
     /** Nur bei Kunden: "business" = Unternehmer, "consumer" = Verbraucher, "" = nicht festgelegt */
     val kind: String = "",
     /** Nur bei Kunden: eigene Zahlarten (Codes aus PAY_METHODS); leer = Standard des Unternehmens */
-    val payMethods: List<String> = emptyList()
+    val payMethods: List<String> = emptyList(),
+    /** Nur bei Kunden: gespeicherte Fahrzeuge (Kfz-Bereich) */
+    val vehicles: List<Vehicle> = emptyList()
 )
+
+/** Fahrzeug eines Kunden: Kennzeichen, FIN, Hersteller/Typ, Erstzulassung, HSN/TSN, nächste HU (TÜV). */
+data class Vehicle(
+    val plate: String = "", val fin: String = "", val make: String = "", val ez: String = "",
+    val hsn: String = "", val tsn: String = "", val hu: String = ""
+) {
+    val label: String get() = listOf(make, plate).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { fin.ifBlank { "Fahrzeug" } }
+    fun same(o: Vehicle): Boolean =
+        (plate.isNotBlank() && compact(plate) == compact(o.plate)) || (fin.isNotBlank() && fin.equals(o.fin, true))
+    private fun compact(s: String) = s.filter { it.isLetterOrDigit() }.uppercase()
+}
 
 data class Position(
     val desc: String = "",
