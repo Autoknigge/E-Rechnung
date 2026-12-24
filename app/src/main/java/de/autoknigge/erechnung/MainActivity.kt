@@ -776,7 +776,7 @@ class MainActivity : AppCompatActivity() {
             number = nextNumber(credit, offer), date = d, serviceDate = d, dueDate = plusDays(d, if (offer) 30 else data.payDays),
             seller = data.company, kleinunternehmer = data.kleinunternehmer, credit = credit, offer = offer,
             payMethod = data.payMethod,
-            skontoPct = if (credit || data.payMethod != "transfer") 0.0 else data.skontoPct, skontoDays = if (credit || data.skontoPct <= 0.0 || data.payMethod != "transfer") 0 else data.skontoDays,
+            skontoPct = if (credit) 0.0 else data.skontoPct, skontoDays = if (credit || data.skontoPct <= 0.0) 0 else data.skontoDays,
             sign = offer && data.signature.isNotBlank()
         )
     }
@@ -797,6 +797,72 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun shareFile(name: String, mime: String, bytes: ByteArray, subject: String) {
+        File(Store.archiveDir(this), name).writeBytes(bytes)
+        Backup.write(this, name, mime, bytes)
+        val share = File(cacheDir, "teilen").also { it.mkdirs() }
+        val f = File(share, name); f.writeBytes(bytes)
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = mime; putExtra(Intent.EXTRA_STREAM, uri); putExtra(Intent.EXTRA_SUBJECT, subject)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }, "Senden"))
+    }
+
+    /** Zahlungserinnerung oder Mahnung zu einer überfälligen Rechnung erstellen. */
+    private fun reminderDialog(inv: Invoice) {
+        val td = today()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
+        var level = if (inv.reminders.isEmpty()) 1 else 2
+        val rg = android.widget.RadioGroup(this)
+        val r1 = android.widget.RadioButton(this).apply { text = "Zahlungserinnerung (freundlich)"; setTextColor(INK); id = 1001 }
+        val r2 = android.widget.RadioButton(this).apply { text = "Mahnung (bestimmter)"; setTextColor(INK); id = 1002 }
+        rg.addView(r1); rg.addView(r2)
+        rg.check(if (level == 1) 1001 else 1002)
+        rg.setOnCheckedChangeListener { _, id -> level = if (id == 1001) 1 else 2 }
+        box.addView(rg, lp(4))
+        val daysE = field(box, "Frist in Tagen ab heute", "7", InputType.TYPE_CLASS_NUMBER)
+        val calcT = tv("", 13f, GOLD, true)
+        val intCb = CheckBox(this).apply { text = "Verzugszinsen berechnen"; setTextColor(INK) }
+        box.addView(intCb, lp(10))
+        val rateE = field(box, "Zinssatz in % pro Jahr", dec(Math.round((basisZins(td) + 9.0) * 100) / 100.0), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        box.addView(tv("Vorbelegt: Basiszinssatz ${dec(basisZins(td))} % plus 9 Prozentpunkte (gegenüber Unternehmern). Bei Verbrauchern sind es 5 Prozentpunkte. Der Basiszinssatz ändert sich zum 1.1. und 1.7., prüfe ihn auf bundesbank.de.", 12f, DIM), lp(2))
+        val feeCb = CheckBox(this).apply { text = "Pauschale 40 € berechnen (nur gegenüber Unternehmern, § 288 Abs. 5 BGB)"; setTextColor(INK) }
+        box.addView(feeCb, lp(10))
+        box.addView(calcT, lp(10))
+        fun upd() {
+            val c = reminderCalc(inv, td, if (intCb.isChecked) numOf(rateE) else 0.0, if (feeCb.isChecked) 40.0 else 0.0)
+            calcT.text = "Offen ${money(c.open)} €" + (if (c.interest.signum() > 0) " + Zinsen ${money(c.interest)} € (${c.days} Tage)" else "") +
+                (if (c.fee.signum() > 0) " + Pauschale ${money(c.fee)} €" else "") + "\nZu zahlen ${money(c.total)} €"
+        }
+        val w = object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { upd() }
+        }
+        rateE.addTextChangedListener(w)
+        intCb.setOnCheckedChangeListener { _, _ -> upd() }
+        feeCb.setOnCheckedChangeListener { _, _ -> upd() }
+        upd()
+        AlertDialog.Builder(this).setTitle("Zahlungserinnerung").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("PDF erstellen") { _, _ ->
+                try {
+                    val days = (daysE.text.toString().toIntOrNull() ?: 7).coerceIn(1, 60)
+                    val rate = if (intCb.isChecked) numOf(rateE) else 0.0
+                    val fee = if (feeCb.isChecked) 40.0 else 0.0
+                    val pdf = PdfRender.renderReminder(inv, Logo.load(this), if (data.signature.isNotBlank()) PdfRender.decodeSig(data.signature) else null,
+                        level, td, plusDays(td, days), rate, fee)
+                    val i = data.invoices.indexOfFirst { it.id == inv.id }
+                    if (i >= 0) { data.invoices[i] = inv.copy(reminders = inv.reminders + "$td|$level"); persist() }
+                    val label = if (level == 2) "mahnung" else "zahlungserinnerung"
+                    shareFile("${safe(inv.number)}_${label}_$td.pdf", "application/pdf", pdf, (if (level == 2) "Mahnung " else "Zahlungserinnerung ") + "zu Rechnung " + inv.number)
+                    if (i >= 0) viewInvoice(data.invoices[i])
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Fehler beim Erzeugen: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }.setNegativeButton("Abbrechen", null).show()
+    }
+
     private fun savePayments(inv: Invoice, list: List<Payment>) {
         val i = data.invoices.indexOfFirst { it.id == inv.id }
         if (i < 0) return
@@ -811,6 +877,7 @@ class MainActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
         val amtE = field(box, "Eingegangener Betrag in €", eur(open), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val dateE = dateField(box, "Eingang am", today())
+        cashWarning(inv)?.let { w -> box.addView(tv(w, 12f, BAD, true), lp(8)) }
         var skCb: CheckBox? = null
         if (sk.signum() > 0 && payState(inv) == 0) {
             skCb = CheckBox(this).apply {
@@ -1027,6 +1094,8 @@ class MainActivity : AppCompatActivity() {
                 col.addView(tv("Zahlart", 12f, DIM), lp(10))
                 col.addView(methodBtn, lp(2))
             }
+            val cashT = tv("", 13f, BAD, true)
+            col.addView(cashT, lp(6))
             val dueBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(dueBox, lp(0))
             val dueE = if (!inv.credit) dateField(dueBox, if (inv.offer) "Gültig bis" else "Zahlbar bis", inv.dueDate.ifBlank { plusDays(inv.date, if (inv.offer) 30 else data.payDays) }) else null
@@ -1048,7 +1117,7 @@ class MainActivity : AppCompatActivity() {
             val skBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(skBox, lp(0))
             val skE = if (!inv.credit) field(skBox, "Skonto in % (leer = keines)", if (inv.skontoPct > 0.0) dec(inv.skontoPct) else "", decimal) else null
-            val skDE = if (!inv.credit) field(skBox, "Skonto gilt bei Zahlung per Überweisung innerhalb von … Tagen nach Rechnungsdatum", if (inv.skontoDays > 0) inv.skontoDays.toString() else "", InputType.TYPE_CLASS_NUMBER) else null
+            val skDE = if (!inv.credit) field(skBox, "Skonto gilt bei Zahlung innerhalb von … Tagen nach Rechnungsdatum", if (inv.skontoDays > 0) inv.skontoDays.toString() else "", InputType.TYPE_CLASS_NUMBER) else null
             val noteE = field(col, if (inv.offer) "Hinweistext auf dem Angebot (optional)" else "Hinweistext auf der Rechnung (optional)", inv.note, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
             val signCb = CheckBox(this).apply {
                 text = "Meine Unterschrift auf das Dokument setzen"; setTextColor(INK); isChecked = inv.sign && data.signature.isNotBlank()
@@ -1074,7 +1143,7 @@ class MainActivity : AppCompatActivity() {
                     kleinunternehmer = klein.isChecked, note = noteE.text.toString().trim(), seller = data.company,
                     discountPct = numOf(discE).coerceIn(0.0, 100.0), skontoPct = sp, skontoDays = if (sp > 0.0) sd else 0,
                     sign = signCb.isChecked, payMethod = method
-                ).let { x -> if (method != "transfer") x.copy(skontoPct = 0.0, skontoDays = 0) else x }
+                )
             }
 
             fun updSum() {
@@ -1085,6 +1154,8 @@ class MainActivity : AppCompatActivity() {
                 val sk = skontoAmount(tmp)
                 if (sk.signum() > 0) s += "\nMit Skonto bis ${isoToDe(skontoUntil(tmp))}: ${money(t.gross.subtract(sk))} €"
                 sumT.text = s
+                cashT.text = cashWarning(tmp) ?: ""
+                cashT.visibility = if (cashT.text.isEmpty()) View.GONE else View.VISIBLE
             }
 
             fun redraw() {
@@ -1107,7 +1178,6 @@ class MainActivity : AppCompatActivity() {
                 methodBtn?.text = "Zahlart: " + payMethodName(method) + "  ▾"
                 val tr = method == "transfer"
                 dueBox.visibility = if (tr || inv.offer) View.VISIBLE else View.GONE
-                skBox.visibility = if (tr) View.VISIBLE else View.GONE
                 updSum()
             }
             methodBtn?.setOnClickListener {
@@ -1146,9 +1216,7 @@ class MainActivity : AppCompatActivity() {
                     editInvoiceKeep(inv, isNew)
                 }
             }
-            col.addView(button("Weiter: Prüfen und senden", true) {
-                val c = collect()
-                if (c.date.isBlank()) { Toast.makeText(this, "Bitte ein gültiges Datum wählen.", Toast.LENGTH_SHORT).show(); return@button }
+            fun save(c: Invoice) {
                 val withDue = if (c.credit || (c.dueDate.isBlank() && c.payMethod == "transfer")) c.copy(dueDate = plusDays(c.date, if (c.offer) 30 else data.payDays))
                     else if (!c.offer && c.payMethod != "transfer") c.copy(dueDate = c.date) else c
                 val i = data.invoices.indexOfFirst { it.id == withDue.id }
@@ -1157,6 +1225,14 @@ class MainActivity : AppCompatActivity() {
                 if (withDue.offerRef.isNotBlank()) data.invoices.indexOfFirst { it.offer && it.number == withDue.offerRef }
                     .let { k -> if (k >= 0) data.invoices[k] = data.invoices[k].copy(convertedTo = withDue.number) }
                 persist(); backStack.clear(); viewInvoice(withDue)
+            }
+            col.addView(button("Weiter: Prüfen und senden", true) {
+                val c = collect()
+                if (c.date.isBlank()) { Toast.makeText(this, "Bitte ein gültiges Datum wählen.", Toast.LENGTH_SHORT).show(); return@button }
+                if (c.payMethod == "cash" && totals(c).gross >= BigDecimal(10000))
+                    AlertDialog.Builder(this).setTitle("Barzahlung ab 10.000 €").setMessage(cashWarning(c) ?: "")
+                        .setPositiveButton("Trotzdem speichern") { _, _ -> save(c) }.setNegativeButton("Zurück", null).show()
+                else save(c)
             }, lp(18))
         }
     }
@@ -1312,6 +1388,7 @@ class MainActivity : AppCompatActivity() {
             PdfRender.skontoLine(inv)?.let { c.addView(tv(it, 12f, DIM), lp(6)) }
             if (inv.sign) c.addView(tv(if (data.signature.isNotBlank()) "Mit Unterschrift" else "Unterschrift gewünscht, aber noch keine gezeichnet (Mein Unternehmen)", 12f, DIM), lp(4))
 
+            cashWarning(inv)?.let { w -> col.addView(tv(w, 13f, BAD, true), lp(10)) }
             if (inv.offer || !inv.credit) {
                 val sc = card(col, 10)
                 val (stTxt, stCol) = stateOf(inv)
@@ -1327,6 +1404,13 @@ class MainActivity : AppCompatActivity() {
                                     .setPositiveButton("Löschen") { _, _ -> savePayments(inv, inv.payments - p) }.setNegativeButton("Abbrechen", null).show()
                             }
                         }, lp(6))
+                    }
+                    inv.reminders.forEach { r ->
+                        val p = r.split("|")
+                        sc.addView(tv("• ${if (p.getOrNull(1) == "2") "Mahnung" else "Zahlungserinnerung"} erstellt am ${isoToDe(p[0])}", 13f, DIM), lp(4))
+                    }
+                    if (payState(inv) < 2 && inv.exported && inv.dueDate.isNotBlank() && inv.dueDate < today()) {
+                        sc.addView(button(if (inv.reminders.isEmpty()) "Zahlungserinnerung erstellen" else "Mahnung erstellen") { reminderDialog(inv) }, lp(10))
                     }
                     if (payState(inv) < 2) {
                         sc.addView(button("Zahlungseingang erfassen", true) { addPayment(inv) }, lp(10))

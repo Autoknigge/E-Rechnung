@@ -75,7 +75,9 @@ data class Invoice(
     val custSig: String = "",
     val custSigDate: String = "",
     /** Zahlart: transfer = Überweisung, cash = Barzahlung bei Übergabe, card = Kartenzahlung vor Ort */
-    val payMethod: String = "transfer"
+    val payMethod: String = "transfer",
+    /** Verschickte Zahlungserinnerungen/Mahnungen: "yyyy-MM-dd|Stufe" (1 = Zahlungserinnerung, 2 = Mahnung) */
+    val reminders: List<String> = emptyList()
 )
 
 val PAY_METHODS: List<Pair<String, String>> = listOf(
@@ -137,7 +139,7 @@ fun plusDaysIso(iso: String, days: Int): String = isoDate(iso)?.plusDays(days.to
 
 /** Skonto-Betrag in Euro (auf den Bruttobetrag), 0 wenn keines vereinbart ist. */
 fun skontoAmount(inv: Invoice): BigDecimal =
-    if (inv.skontoPct > 0.0 && inv.skontoDays > 0 && !inv.credit && inv.payMethod == "transfer") r2(totals(inv).gross.multiply(bd(inv.skontoPct)).divide(BigDecimal(100))) else BigDecimal.ZERO
+    if (inv.skontoPct > 0.0 && inv.skontoDays > 0 && !inv.credit) r2(totals(inv).gross.multiply(bd(inv.skontoPct)).divide(BigDecimal(100))) else BigDecimal.ZERO
 
 fun skontoUntil(inv: Invoice): String = plusDaysIso(inv.date, inv.skontoDays)
 
@@ -319,14 +321,41 @@ fun buildXml(inv: Invoice, profile: Profile): String {
 }
 
 /** Inhalt des GiroCodes (EPC-QR-Code, Version 002) für die Überweisung; null, wenn keine Zahlung nötig oder Angaben fehlen. */
-fun epcPayload(inv: Invoice): String? {
+fun epcPayload(inv: Invoice, amount: BigDecimal? = null, force: Boolean = false): String? {
     val iban = inv.seller.iban.replace(" ", "").uppercase()
-    val total = totals(inv).gross
-    if (inv.credit || inv.offer || inv.payMethod != "transfer" || iban.isBlank() || total.signum() <= 0 || inv.seller.name.isBlank()) return null
+    val total = amount ?: totals(inv).gross
+    if (inv.credit || inv.offer || (inv.payMethod != "transfer" && !force) || iban.isBlank() || total.signum() <= 0 || inv.seller.name.isBlank()) return null
     val name = inv.seller.name.take(70)
     val purpose = ("Rechnung " + inv.number).take(140)
     return listOf(
         "BCD", "002", "1", "SCT", inv.seller.bic.replace(" ", "").uppercase(), name, iban,
         "EUR" + total.setScale(2, RoundingMode.HALF_UP).toPlainString(), "", "", purpose, ""
     ).joinToString("\n")
+}
+
+/** Basiszinssatz nach § 247 BGB (Bundesbank), gültig ab dem jeweiligen Stichtag. Ändert sich zum 1.1. und 1.7. */
+private val BASISZINS = listOf("2026-01-01" to 1.27, "2026-07-01" to 1.52, "2027-01-01" to 2.02)
+
+fun basisZins(todayIso: String): Double = BASISZINS.lastOrNull { it.first <= todayIso }?.second ?: BASISZINS.first().second
+
+class ReminderCalc(val open: BigDecimal, val days: Long, val interest: BigDecimal, val fee: BigDecimal, val total: BigDecimal)
+
+/** Verzugszinsen (auf den offenen Bruttobetrag, ab Fälligkeit) plus Pauschale. */
+fun reminderCalc(inv: Invoice, todayIso: String, ratePct: Double, fee: Double): ReminderCalc {
+    val open = openAmount(inv)
+    val days = maxOf(0L, daysBetween(inv.dueDate, todayIso))
+    val interest = if (ratePct > 0.0) r2(open.multiply(bd(ratePct)).multiply(BigDecimal(days)).divide(BigDecimal(36500), 6, RoundingMode.HALF_UP)) else BigDecimal.ZERO
+    val f = r2(bd(maxOf(0.0, fee)))
+    return ReminderCalc(open, days, interest, f, open.add(interest).add(f))
+}
+
+/** Hinweis zu Grenzen bei Barzahlung (null = keiner nötig). Keine Rechtsberatung. */
+fun cashWarning(inv: Invoice): String? {
+    if (inv.payMethod != "cash" || inv.credit || inv.offer) return null
+    val g = totals(inv).gross
+    return when {
+        g >= BigDecimal(10000) -> "Achtung, Grenze erreicht: Barzahlungen ab 10.000 € sind kritisch. Für Gewerbetreibende gilt ab dem 10. Juli 2027 EU-weit eine Obergrenze von 10.000 € für Barzahlungen, schon heute können dafür Geldwäsche-Sorgfaltspflichten gelten (Kunden identifizieren, je nach Branche). Das Aufteilen in kleinere Barzahlungen hilft nicht. Bitte Überweisung vereinbaren. Das ist keine Rechtsberatung."
+        g >= BigDecimal(3000) -> "Hinweis: Bei Barzahlungen ab 3.000 € gelten nach dem Geldwäscherecht ab Juli 2027 (je nach Branche, z. B. beim Handel mit hochwertigen Gütern) Identifizierungspflichten. Notiere Name und Ausweisdaten des Kunden, im Zweifel vereinbare Überweisung. Das ist keine Rechtsberatung."
+        else -> null
+    }
 }

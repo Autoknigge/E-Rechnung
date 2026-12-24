@@ -91,7 +91,7 @@ object Store {
         put("offer", i.offer); put("offerRef", i.offerRef); put("convertedTo", i.convertedTo)
         put("discountPct", i.discountPct); put("skontoPct", i.skontoPct); put("skontoDays", i.skontoDays)
         put("payments", JSONArray().apply { i.payments.forEach { p -> put(JSONObject().put("date", p.date).put("amount", p.amount).put("discount", p.discount)) } })
-        put("payMethod", i.payMethod); put("sign", i.sign); put("custSig", i.custSig); put("custSigDate", i.custSigDate)
+        put("payMethod", i.payMethod); put("reminders", JSONArray().apply { i.reminders.forEach { r -> put(r) } }); put("sign", i.sign); put("custSig", i.custSig); put("custSigDate", i.custSigDate)
     }
 
     private fun invFrom(o: JSONObject): Invoice {
@@ -110,7 +110,8 @@ object Store {
             discountPct = o.optDouble("discountPct", 0.0), skontoPct = o.optDouble("skontoPct", 0.0), skontoDays = o.optInt("skontoDays", 0),
             payments = (o.optJSONArray("payments") ?: JSONArray()).let { a -> (0 until a.length()).map { k -> a.getJSONObject(k).let { p -> Payment(p.optString("date"), p.optDouble("amount", 0.0), p.optDouble("discount", 0.0)) } } },
             sign = o.optBoolean("sign"), custSig = o.optString("custSig"), custSigDate = o.optString("custSigDate"),
-            payMethod = o.optString("payMethod", "transfer").ifBlank { "transfer" }
+            payMethod = o.optString("payMethod", "transfer").ifBlank { "transfer" },
+            reminders = (o.optJSONArray("reminders") ?: JSONArray()).let { a -> (0 until a.length()).map { k -> a.optString(k) } }
         )
     }
 

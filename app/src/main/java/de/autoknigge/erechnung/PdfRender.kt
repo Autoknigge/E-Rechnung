@@ -35,8 +35,113 @@ object PdfRender {
         val sk = skontoAmount(inv)
         if (sk.signum() <= 0) return null
         val pct = qtyText(inv.skontoPct)
-        return if (inv.offer) "Bei Zahlung der Rechnung per Überweisung innerhalb von ${inv.skontoDays} Tagen nach Rechnungsdatum gewähren wir $pct % Skonto."
-        else "Bei Zahlung per Überweisung bis ${fmtDate(skontoUntil(inv))} gewähren wir $pct % Skonto (${money(sk)} €). Zu zahlen sind dann ${money(totals(inv).gross.subtract(sk))} €."
+        val how = when (inv.payMethod) { "cash" -> "in bar"; "card" -> "per Karte"; else -> "per Überweisung" }
+        return if (inv.offer) "Bei Zahlung der Rechnung $how innerhalb von ${inv.skontoDays} Tagen nach Rechnungsdatum gewähren wir $pct % Skonto."
+        else "Bei Zahlung $how bis ${fmtDate(skontoUntil(inv))} gewähren wir $pct % Skonto (${money(sk)} €). Zu zahlen sind dann ${money(totals(inv).gross.subtract(sk))} €."
+    }
+
+    /** Zahlungserinnerung (level 1) oder Mahnung (level 2) zu einer überfälligen Rechnung, eine A4-Seite. */
+    fun renderReminder(inv: Invoice, logo: android.graphics.Bitmap?, sig: android.graphics.Bitmap?, level: Int, todayIso: String, deadlineIso: String, ratePct: Double, fee: Double): ByteArray {
+        val doc = PdfDocument()
+        val page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, 1).create())
+        val cv = page.canvas
+        val ink = Paint().apply { color = Color.BLACK; textSize = 10.5f; isAntiAlias = true }
+        val bold = Paint(ink).apply { typeface = Typeface.DEFAULT_BOLD }
+        val small = Paint(ink).apply { textSize = 8f; color = Color.DKGRAY }
+        val title = Paint(bold).apply { textSize = 20f }
+        val line = Paint().apply { color = Color.LTGRAY; strokeWidth = 0.7f }
+        val right = Paint(ink).apply { textAlign = Paint.Align.RIGHT }
+        val rightBold = Paint(bold).apply { textAlign = Paint.Align.RIGHT }
+        val s = inv.seller
+        val b = inv.buyer
+        var y = 60f
+        if (logo != null && logo.width > 0 && logo.height > 0) {
+            val sc = minOf(190f / logo.width, 48f / logo.height)
+            cv.drawBitmap(logo, null, android.graphics.RectF(ML, y - 12f, ML + logo.width * sc, y - 12f + logo.height * sc), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        cv.drawText(s.name, MR - bold.measureText(s.name), y, bold)
+        val sl = "${s.street}, ${s.zip} ${s.city}"
+        cv.drawText(sl, MR - ink.measureText(sl), y + 13, ink)
+        cv.drawText("${s.street} · ${s.zip} ${s.city}", ML, y + 50, small)
+        var by = y + 68
+        for (l in listOf(b.name, b.street, "${b.zip} ${b.city}").filter { it.isNotBlank() }) { cv.drawText(l, ML, by, ink); by += 13f }
+        cv.drawText(fmtDate(todayIso), MR - ink.measureText(fmtDate(todayIso)), y + 68, ink)
+        y = by + 34
+        val calc = reminderCalc(inv, todayIso, ratePct, fee)
+        val head = if (level >= 2) "Mahnung zur Rechnung ${inv.number}" else "Zahlungserinnerung zur Rechnung ${inv.number}"
+        cv.drawText(head, ML, y, title); y += 28
+
+        fun para(text: String) {
+            var cur = ""
+            for (w in text.split(" ")) {
+                val test = if (cur.isEmpty()) w else "$cur $w"
+                if (ink.measureText(test) > 500f && cur.isNotEmpty()) { cv.drawText(cur, ML, y, ink); y += 14f; cur = w } else cur = test
+            }
+            if (cur.isNotEmpty()) { cv.drawText(cur, ML, y, ink); y += 14f }
+            y += 6
+        }
+        para("Sehr geehrte Damen und Herren,")
+        val gross = totals(inv).gross
+        para("zu unserer Rechnung Nr. ${inv.number} vom ${fmtDate(inv.date)} über ${money(gross)} € (fällig am ${fmtDate(inv.dueDate.ifBlank { inv.date })}) konnten wir bis heute keinen vollständigen Zahlungseingang feststellen.")
+        if (level >= 2) para("Trotz unserer Zahlungserinnerung ist der Betrag noch offen. Wir bitten Sie, den unten genannten Gesamtbetrag bis zum ${fmtDate(deadlineIso)} zu begleichen. Andernfalls behalten wir uns weitere Schritte vor.")
+        else para("Möglicherweise haben Sie die Zahlung übersehen. Wir bitten Sie, den offenen Betrag bis zum ${fmtDate(deadlineIso)} zu begleichen. Falls sich Ihre Zahlung mit diesem Schreiben überschnitten hat, betrachten Sie es bitte als gegenstandslos.")
+        if (skontoAmount(inv).signum() > 0) para("Ein vereinbarter Skonto ist abgelaufen und kann nicht mehr abgezogen werden.")
+        y += 4
+        cv.drawLine(ML, y, MR, y, line); y += 16
+        fun row(label: String, v: BigDecimal, strong: Boolean = false) {
+            val pl = if (strong) rightBold else right
+            cv.drawText(label, 400f, y, pl); cv.drawText(money(v) + " €", MR, y, pl); y += 15f
+        }
+        row("Rechnungsbetrag", gross)
+        val paid = paidSum(inv)
+        if (paid.signum() > 0) row("bereits bezahlt", paid.negate())
+        row("Offener Betrag", calc.open)
+        if (calc.interest.signum() > 0) row("Verzugszinsen ${qtyText(ratePct)} % für ${calc.days} Tage", calc.interest)
+        if (calc.fee.signum() > 0) row("Pauschale", calc.fee)
+        y += 2
+        cv.drawLine(400f, y - 8, MR, y - 8, line)
+        row("Zu zahlen bis ${fmtDate(deadlineIso)}", calc.total, true)
+        y += 6
+        para(if (inv.seller.iban.isNotBlank()) "Bitte überweisen Sie den Betrag unter Angabe der Rechnungsnummer ${inv.number} auf das unten genannte Konto." else "Bitte zahlen Sie den Betrag unter Angabe der Rechnungsnummer ${inv.number}.")
+        if (calc.fee.signum() > 0 || calc.interest.signum() > 0) para("Verzugszinsen und Pauschale beruhen auf § 288 BGB.")
+        para("Mit freundlichen Grüßen")
+        if (inv.sign && sig != null) {
+            val sc = minOf(190f / sig.width, 46f / sig.height)
+            cv.drawBitmap(sig, null, android.graphics.RectF(ML, y, ML + sig.width * sc, y + sig.height * sc), Paint(Paint.FILTER_BITMAP_FLAG))
+            y += 50f
+        } else y += 20f
+        cv.drawText(s.contact.ifBlank { s.name }, ML, y, ink)
+        epcPayload(inv, calc.total, true)?.let { payload ->
+            try {
+                val bits = com.google.zxing.qrcode.QRCodeWriter().encode(
+                    payload, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0,
+                    mapOf(com.google.zxing.EncodeHintType.CHARACTER_SET to "UTF-8", com.google.zxing.EncodeHintType.MARGIN to 0,
+                        com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M)
+                )
+                val size = 80f
+                val top = 700f
+                val cell = size / bits.width
+                val black = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
+                for (xx in 0 until bits.width) for (yy in 0 until bits.height) {
+                    if (bits.get(xx, yy)) cv.drawRect(ML + xx * cell, top + yy * cell, ML + (xx + 1) * cell, top + (yy + 1) * cell, black)
+                }
+                cv.drawText("GiroCode: Mit der Banking-App scannen,", ML + size + 12, top + 34, ink)
+                cv.drawText("dann sind IBAN, Betrag und Verwendungszweck ausgefüllt.", ML + size + 12, top + 47, ink)
+            } catch (e: Exception) {}
+        }
+        val l1 = listOf(s.name, "${s.street}, ${s.zip} ${s.city}", s.email, s.phone).filter { it.isNotBlank() }.joinToString("  ·  ")
+        val l2 = listOf(
+            if (s.vatId.isNotBlank()) "USt-IdNr. ${s.vatId}" else "", if (s.taxNo.isNotBlank()) "Steuernr. ${s.taxNo}" else "",
+            if (s.iban.isNotBlank()) "IBAN ${s.iban}" else "", if (s.bic.isNotBlank()) "BIC ${s.bic}" else "", s.bank
+        ).filter { it.isNotBlank() }.joinToString("  ·  ")
+        cv.drawLine(ML, 790f, MR, 790f, line)
+        cv.drawText(l1, ML, 803f, small)
+        cv.drawText(l2, ML, 814f, small)
+        doc.finishPage(page)
+        val out = ByteArrayOutputStream()
+        doc.writeTo(out)
+        doc.close()
+        return out.toByteArray()
     }
 
     fun render(inv: Invoice, logo: android.graphics.Bitmap? = null, sig: android.graphics.Bitmap? = null): ByteArray {
