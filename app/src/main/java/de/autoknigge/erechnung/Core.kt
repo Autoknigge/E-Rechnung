@@ -22,7 +22,9 @@ data class Party(
     /** Nur bei Kunden: Leitweg-ID bzw. Käuferreferenz (BT-10) */
     val leitweg: String = "",
     /** Nur bei Kunden: "business" = Unternehmer, "consumer" = Verbraucher, "" = nicht festgelegt */
-    val kind: String = ""
+    val kind: String = "",
+    /** Nur bei Kunden: eigene Zahlarten (Codes aus PAY_METHODS); leer = Standard des Unternehmens */
+    val payMethods: List<String> = emptyList()
 )
 
 data class Position(
@@ -93,6 +95,13 @@ val PAY_METHODS: List<Pair<String, String>> = listOf(
     "transfer" to "Überweisung", "cash" to "Barzahlung bei Übergabe", "card" to "EC-/Girocard vor Ort",
     "credit" to "Kreditkarte", "wallet" to "Google Pay / Apple Pay", "paypal" to "PayPal", "instant" to "Sofortüberweisung", "other" to "Andere Online-Zahlung"
 )
+
+/** Erlaubte Zahlarten: eigene des Kunden, sonst die des Unternehmens, sonst alle. */
+fun allowedMethods(company: List<String>, customer: List<String>): List<String> {
+    val all = PAY_METHODS.map { it.first }
+    val l = (if (customer.isNotEmpty()) customer else company).filter { it in all }
+    return if (l.isEmpty()) all else l
+}
 
 /** Wie bezahlt wird, als Satzteil: „bar“, „per PayPal“ … */
 fun payVerb(code: String): String = when (code) {

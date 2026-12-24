@@ -982,6 +982,20 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ Unternehmen und Kunden
 
+    /** Mehrfachauswahl der Zahlarten; leere Auswahl = Standard (emptyList). */
+    private fun pickMethods(title: String, current: List<String>, resetLabel: String = "Alle anbieten", onDone: (List<String>) -> Unit) {
+        val codes = PAY_METHODS.map { it.first }
+        val checked = BooleanArray(codes.size) { current.isEmpty() || codes[it] in current }
+        AlertDialog.Builder(this).setTitle(title)
+            .setMultiChoiceItems(PAY_METHODS.map { it.second }.toTypedArray(), checked) { _, w, on -> checked[w] = on }
+            .setPositiveButton("OK") { _, _ ->
+                val sel = codes.filterIndexed { i, _ -> checked[i] }
+                onDone(if (sel.isEmpty() || sel.size == codes.size) emptyList() else sel)
+            }
+            .setNeutralButton(resetLabel) { _, _ -> onDone(emptyList()) }
+            .setNegativeButton("Abbrechen", null).show()
+    }
+
     private fun partyForm(col: LinearLayout, p: Party, isCompany: Boolean): () -> Party {
         val scanBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(scanBox)
@@ -1005,6 +1019,16 @@ class MainActivity : AppCompatActivity() {
             }
             col.addView(kindBtn, lp(2))
             col.addView(tv("Wichtig für Mahnungen: Die Verzugspauschale von 40 € und der höhere Zinssatz gelten nur gegenüber Unternehmern.", 12f, DIM), lp(2))
+        }
+        var pms = p.payMethods
+        if (!isCompany) {
+            val pmB = button("") { }
+            fun pmT() { pmB.text = "Zahlarten für diesen Kunden: " + (if (pms.isEmpty()) "wie im Unternehmen" else "${pms.size} gewählt") + "  ▾" }
+            pmT()
+            pmB.setOnClickListener {
+                pickMethods("Zahlarten für diesen Kunden", if (pms.isEmpty()) allowedMethods(data.payMethods, emptyList()) else pms, "Wie im Unternehmen") { pms = it; pmT() }
+            }
+            col.addView(pmB, lp(8))
         }
         var tax: EditText? = null
         var phone: EditText? = null
@@ -1055,7 +1079,7 @@ class MainActivity : AppCompatActivity() {
                 vatId = vat.text.toString().replace(" ", "").trim(), taxNo = tax?.text?.toString()?.trim() ?: "",
                 email = mail.text.toString().trim(), phone = phone?.text?.toString()?.trim() ?: "",
                 iban = iban?.text?.toString()?.replace(" ", "")?.trim() ?: "", bic = bic?.text?.toString()?.trim() ?: "",
-                bank = bank?.text?.toString()?.trim() ?: "", leitweg = leit?.text?.toString()?.trim() ?: "", kind = kind
+                bank = bank?.text?.toString()?.trim() ?: "", leitweg = leit?.text?.toString()?.trim() ?: "", kind = kind, payMethods = pms
             )
         }
     }
@@ -1091,10 +1115,18 @@ class MainActivity : AppCompatActivity() {
             pmText()
             pmBtn.setOnClickListener {
                 AlertDialog.Builder(this).setTitle("Standard-Zahlart für neue Rechnungen")
-                    .setItems(PAY_METHODS.map { it.second }.toTypedArray()) { _, w -> data.payMethod = PAY_METHODS[w].first; persist(); pmText() }
+                    .setItems(PAY_METHODS.map { it.second }.toTypedArray()) { _, w -> data.payMethod = PAY_METHODS[w].first; if (data.payMethods.isNotEmpty() && data.payMethod !in data.payMethods) data.payMethods = data.payMethods + data.payMethod; persist(); pmText() }
                     .setNegativeButton("Abbrechen", null).show()
             }
             col.addView(pmBtn, lp(12))
+            val offBtn = button("") { }
+            fun offText() { offBtn.text = "Angebotene Zahlarten: " + (if (data.payMethods.isEmpty()) "alle" else "${data.payMethods.size} gewählt") + "  ▾" }
+            offText()
+            offBtn.setOnClickListener {
+                pickMethods("Welche Zahlarten bietest du an?", data.payMethods) { data.payMethods = it; persist(); offText() }
+            }
+            col.addView(offBtn, lp(2))
+            col.addView(tv("Nur diese Zahlarten stehen in der Rechnung zur Wahl. Bei einzelnen Kunden kannst du das in der Kundenakte anpassen.", 12f, DIM), lp(2))
             val skP = field(col, "Skonto in % (leer = keines)", if (data.skontoPct > 0.0) dec(data.skontoPct) else "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
             val skD = field(col, "bei Zahlung innerhalb von … Tagen", data.skontoDays.toString(), InputType.TYPE_CLASS_NUMBER)
             fun keep() {
@@ -1189,6 +1221,7 @@ class MainActivity : AppCompatActivity() {
             val dateE = dateField(col, if (inv.offer) "Angebotsdatum" else "Rechnungsdatum", inv.date)
             val svcE = if (!inv.offer) dateField(col, "Leistungsdatum", inv.serviceDate.ifBlank { inv.date }) else null
             var method = inv.payMethod
+            fun allowed() = allowedMethods(data.payMethods, inv.buyer.payMethods)
             val methodBtn = if (!inv.credit) button("") { } else null
             if (methodBtn != null) {
                 col.addView(tv("Zahlart", 12f, DIM), lp(10))
@@ -1287,7 +1320,7 @@ class MainActivity : AppCompatActivity() {
             }
             methodBtn?.setOnClickListener {
                 AlertDialog.Builder(this).setTitle("Zahlart")
-                    .setItems(PAY_METHODS.map { it.second }.toTypedArray()) { _, w -> method = PAY_METHODS[w].first; applyMethod() }
+                    .setItems(allowed().map { payMethodName(it) }.toTypedArray()) { _, w -> method = allowed()[w]; applyMethod() }
                     .setNegativeButton("Abbrechen", null).show()
             }
             for (e in listOf(discE, skE, skDE)) e?.addTextChangedListener(object : android.text.TextWatcher {
@@ -1317,7 +1350,9 @@ class MainActivity : AppCompatActivity() {
             applyMethod()
             cl.setOnClickListener {
                 chooseCustomer { cu ->
-                    inv = collect().copy(buyer = cu, buyerRef = collect().buyerRef.ifBlank { cu.leitweg })
+                    val ok = allowedMethods(data.payMethods, cu.payMethods)
+                    val cur = collect()
+                    inv = cur.copy(buyer = cu, buyerRef = cur.buyerRef.ifBlank { cu.leitweg }, payMethod = if (cur.payMethod in ok || cur.credit) cur.payMethod else ok.first())
                     editInvoiceKeep(inv, isNew)
                 }
             }
