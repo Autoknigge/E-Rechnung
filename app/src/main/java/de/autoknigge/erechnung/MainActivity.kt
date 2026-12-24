@@ -270,7 +270,10 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences("sicherung", MODE_PRIVATE).let { if (it.getBoolean("remind", false) || it.getBoolean("offer_remind", true) || it.getBoolean("overdue_remind", true)) BackupReminder.schedule(this, true) }
         val start: () -> Unit = {
             home()
-            if (data.catalog.isEmpty() && data.catalogName.isNotBlank()) reloadCatalogByName(data.catalogName)
+            if (data.catalog.isEmpty()) {
+                val known = data.catalogName.ifBlank { getSharedPreferences("katalog", MODE_PRIVATE).getString("name", "") ?: "" }
+                if (known.isNotBlank()) reloadCatalogByName(known)
+            }
             if (pendingBackup) { pendingBackup = false; sendBackup() }
             else if (Backup.tree(this) == null && data.invoices.isEmpty() && data.customers.isEmpty() && data.company.name.isBlank()) askFolder()
             Unit
@@ -653,6 +656,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) { null }
             runOnUiThread {
                 if (parsed != null && parsed.second.isNotEmpty() && data.catalog.isEmpty()) {
+                    data.catalogName = parsed.first
                     mergeCatalog(parsed.second, parsed.first)
                     Toast.makeText(this, "Katalog „${parsed.first}“ wieder geladen.", Toast.LENGTH_LONG).show()
                 }
@@ -777,7 +781,7 @@ class MainActivity : AppCompatActivity() {
             }, lp(8))
             if (data.catalog.isNotEmpty()) col.addView(button("Ganzen Katalog löschen") {
                 AlertDialog.Builder(this).setMessage("Alle ${data.catalog.size} Katalogeinträge löschen? Deine Rechnungen bleiben unverändert.")
-                    .setPositiveButton("Löschen") { _, _ -> data.catalog.clear(); data.catalogName = ""; persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
+                    .setPositiveButton("Löschen") { _, _ -> data.catalog.clear(); data.catalogName = ""; getSharedPreferences("katalog", MODE_PRIVATE).edit().clear().apply(); persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
             }, lp(8))
             col.addView(tv("${data.catalog.size} Einträge", 15f, GOLD, true), lp(16, 4))
             val q = field(col, "Suchen: Artikelnummer (z. B. 610) oder Anfang (z. B. kup)", "")

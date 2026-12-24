@@ -177,12 +177,19 @@ object Store {
     fun load(ctx: Context): Data {
         val f = file(ctx)
         if (!f.exists()) return Data()
-        return fromJson(f.readText()) ?: Data()
+        val text = f.readText()
+        val d = fromJson(text)
+        if (d == null && text.isNotBlank()) {
+            // Datei nicht lesbar: Kopie sichern, damit sie nicht durch leere Daten überschrieben wird
+            try { File(ctx.filesDir, "daten-defekt.json").writeText(text) } catch (e: Exception) {}
+        }
+        return d ?: Data()
     }
 
     fun save(ctx: Context, d: Data) {
         try {
             val json = toJson(d)
+            if (d.catalogName.isNotBlank()) ctx.getSharedPreferences("katalog", Context.MODE_PRIVATE).edit().putString("name", d.catalogName).apply()
             val tmp = File(ctx.filesDir, "daten.json.tmp")
             tmp.writeText(json)
             if (!tmp.renameTo(file(ctx))) { file(ctx).writeText(json); tmp.delete() }
