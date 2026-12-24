@@ -249,7 +249,7 @@ class MainActivity : AppCompatActivity() {
                         .setPositiveButton("OK", null).setNeutralButton("Erkannten Text zeigen") { _, _ -> showRaw() }.show()
                 } else {
                     veh(v)
-                    val sum = listOf("Kennzeichen" to v.plate, "FIN" to v.fin, "Erstzulassung" to v.ez, "Hersteller / Typ" to v.make, "HSN" to v.hsn, "TSN" to v.tsn,
+                    val sum = listOf("Kennzeichen" to v.plate, "FIN" to v.fin, "Erstzulassung" to v.ez, "Hersteller / Typ" to v.make, "HSN" to v.hsn, "TSN" to v.tsn, "Nächste HU (TÜV)" to v.hu,
                         "Halter" to (v.holder?.let { it.name + ", " + it.street + ", " + it.zip + " " + it.city } ?: "")).joinToString("\n") { (k, x) -> "$k: " + x.ifBlank { "nicht gefunden" } }
                     val b = AlertDialog.Builder(this).setTitle("Gelesen, bitte prüfen").setMessage(sum + "\n\nFehlendes oder Falsches trägst du von Hand ein.")
                         .setPositiveButton("OK") { _, _ -> v.holder?.let { h -> holderCb?.invoke(h) } }.setNeutralButton("Erkannten Text zeigen") { _, _ -> showRaw() }
@@ -1389,9 +1389,9 @@ class MainActivity : AppCompatActivity() {
                 }
                 val applyCv: (VehicleData) -> Unit = { v ->
                     if (v.plate.isNotBlank() || v.fin.isNotBlank() || v.make.isNotBlank()) {
-                        val nv = Vehicle(v.plate, v.fin, v.make, v.ez, v.hsn, v.tsn)
+                        val nv = Vehicle(v.plate, v.fin, v.make, v.ez, v.hsn, v.tsn, v.hu)
                         val k = vl.indexOfFirst { it.same(nv) }
-                        vl = if (k >= 0) vl.toMutableList().also { it[k] = nv.copy(hu = vl[k].hu) } else vl + nv
+                        vl = if (k >= 0) vl.toMutableList().also { it[k] = nv.copy(hu = nv.hu.ifBlank { vl[k].hu }) } else vl + nv
                         drawVeh()
                     }
                 }
@@ -1491,7 +1491,7 @@ class MainActivity : AppCompatActivity() {
             val ezE = field(vehBox, "Erstzulassung (z. B. 03/2019)", inv.vehEz)
             val hsnE = field(vehBox, "HSN, Herstellerschlüsselnummer (Feld 2.1, 4 Stellen)", inv.hsn, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             val tsnE = field(vehBox, "TSN, Typschlüsselnummer (Feld 2.2, z. B. AUC)", inv.tsn, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
-            val huE = field(vehBox, "Nächste HU (TÜV) bis, von der Rückseite (z. B. 03/2026)", inv.huDate)
+            val huE = field(vehBox, "Nächste HU (TÜV) bis (z. B. 07/2026)", inv.huDate)
             val huWarn = tv("", 13f, Color.parseColor("#B3261E"), true)
             vehBox.addView(huWarn, lp(2))
             fun huCheck(dialog: Boolean) {
@@ -1514,6 +1514,7 @@ class MainActivity : AppCompatActivity() {
                 if (v.ez.isNotBlank()) ezE.setText(v.ez)
                 if (v.hsn.isNotBlank()) hsnE.setText(v.hsn)
                 if (v.tsn.isNotBlank()) tsnE.setText(v.tsn)
+                if (v.hu.isNotBlank()) huE.setText(v.hu)
             }
             if (ownVeh.isNotEmpty()) vehBox.addView(button("Gespeichertes Fahrzeug des Kunden wählen (${ownVeh.size})  ▾") {
                 AlertDialog.Builder(this).setTitle("Fahrzeug wählen").setItems(ownVeh.map { it.label }.toTypedArray()) { _, w ->

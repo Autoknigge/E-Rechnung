@@ -94,21 +94,49 @@ object Scan {
         if (bmps.isEmpty()) { done(null); return }
         val rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         val texts = arrayOfNulls<String>(bmps.size)
-        var left = bmps.size
-        var failed = 0
         fun finish() {
             rec.close()
             val all = texts.filterNotNull().joinToString("\n")
-            done(if (all.isBlank() && failed == bmps.size) null else all)
+            done(if (all.isBlank()) null else all)
         }
-        bmps.forEachIndexed { i, b ->
-            rec.process(InputImage.fromBitmap(b, 0))
+        fun next(i: Int) {
+            if (i == bmps.size) { finish(); return }
+            bestOrientation(bmps[i], rec) { txt -> texts[i] = txt; next(i + 1) }
+        }
+        next(0)
+    }
+
+    private val KEYWORDS = listOf("zulassungsbescheinigung", "fahrzeugschein", "kennzeichen", "anschrift", "erstzulassung", "firmenname", "vorname",
+        "bundesrepublik", "deutschland", "identifizierung", "hersteller", "datum", "teil i", "name", "marke", "typ", "farbe", "reifen", "hubraum")
+
+    /** Je höher, desto lesbarer ist die Ausrichtung: bekannte Wörter, eine FIN und viel Text. */
+    private fun score(text: String): Int {
+        val l = text.lowercase()
+        var s = KEYWORDS.sumOf { k -> Regex(Regex.escape(k)).findAll(l).count() } * 40
+        if (Regex("""[A-HJ-NPR-Z0-9]{17}""").containsMatchIn(text.uppercase().replace(" ", ""))) s += 150
+        return s + text.count { it.isLetterOrDigit() } / 8
+    }
+
+    /** Fotos von Fahrzeugscheinen sind oft gedreht: alle vier Ausrichtungen lesen, die lesbarste nehmen. */
+    private fun bestOrientation(b: Bitmap, rec: com.google.mlkit.vision.text.TextRecognizer, cb: (String) -> Unit) {
+        val rots = intArrayOf(0, 90, 270, 180)
+        var bestText = ""; var bestScore = -1
+        fun step(k: Int) {
+            if (k == rots.size) { cb(bestText); return }
+            val rb = try {
+                if (rots[k] == 0) b else Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postRotate(rots[k].toFloat()) }, true)
+            } catch (e: Throwable) { null }
+            if (rb == null) { step(k + 1); return }
+            rec.process(InputImage.fromBitmap(rb, 0))
                 .addOnSuccessListener { t ->
-                    texts[i] = try { layout(t, b.width, b.height) } catch (e: Throwable) { t.text }
-                    if (--left == 0) finish()
+                    val txt = try { layout(t, rb.width, rb.height) } catch (e: Throwable) { t.text }
+                    val sc = score(txt)
+                    if (sc > bestScore) { bestScore = sc; bestText = txt }
+                    step(k + 1)
                 }
-                .addOnFailureListener { failed++; if (--left == 0) finish() }
+                .addOnFailureListener { step(k + 1) }
         }
+        step(0)
     }
 
     private class L(val text: String, val cx: Float, val cy: Float, val h: Float, val left: Float)
@@ -120,7 +148,7 @@ object Scan {
             lines.add(L(l.text, r.exactCenterX(), r.exactCenterY(), r.height().toFloat().coerceAtLeast(8f), r.left.toFloat()))
         }
         if (lines.isEmpty()) return t.text
-        val panels = if (w > h * 1.35f) 3 else 1
+        val panels = if (w > h * 1.1f) 3 else 1
         val out = StringBuilder()
         for (p in 0 until panels) {
             val part = lines.filter { minOf(panels - 1, (it.cx / (w / panels.toFloat())).toInt()) == p }.sortedBy { it.cy }

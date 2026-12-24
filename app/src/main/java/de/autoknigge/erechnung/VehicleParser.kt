@@ -1,7 +1,7 @@
 package de.autoknigge.erechnung
 
 /** Liest Kennzeichen, FIN, Erstzulassung, Hersteller und Modell aus dem erkannten Text einer Zulassungsbescheinigung Teil I (Fahrzeugschein). */
-data class VehicleData(val plate: String = "", val fin: String = "", val ez: String = "", val make: String = "", val plates: List<String> = emptyList(), val hsn: String = "", val tsn: String = "", val holder: Party? = null)
+data class VehicleData(val plate: String = "", val fin: String = "", val ez: String = "", val make: String = "", val plates: List<String> = emptyList(), val hsn: String = "", val tsn: String = "", val holder: Party? = null, val hu: String = "")
 
 object VehicleParser {
     private val FIN = Regex("""[A-HJ-NPR-Z0-9]{17}""")
@@ -54,8 +54,8 @@ object VehicleParser {
             return up.getOrNull(i + 1)?.let { tok.find(it)?.groupValues?.get(1) } ?: ""
         }
         for (i in up.indices) {
-            if (hsn.isBlank() && (Regex("""\b2\.?1\b|HSN|HERSTELLERSCHL""").containsMatchIn(up[i]))) hsn = tokAfter(i, Regex("""(HERSTELLERSCHL\S*|HSN|\b2\.?1\b)"""), Regex("""(?<![A-Z0-9])(\d{4})(?![A-Z0-9])"""))
-            if (tsn.isBlank() && (Regex("""\b2\.?2\b|TSN|TYPSCHL""").containsMatchIn(up[i]))) tsn = tokAfter(i, Regex("""(TYPSCHL\S*|TSN|\b2\.?2\b)"""), Regex("""(?<![A-Z0-9])([A-Z0-9]{3})(?![A-Z0-9])(?: ?(\d))?""")).takeIf { t -> t.any { it.isLetter() } } ?: ""
+            if (hsn.isBlank() && (Regex("""\b2\.?1\b|HSN|HERSTELLERSCHL""").containsMatchIn(up[i]))) hsn = tokAfter(i, Regex("""(HERSTELLERSCHL\S*|HSN|\b2\.?1\b)"""), Regex("""^\s*(\d{4})(?![A-Z0-9])"""))
+            if (tsn.isBlank() && (Regex("""\b2\.?2\b|TSN|TYPSCHL""").containsMatchIn(up[i]))) tsn = tokAfter(i, Regex("""(TYPSCHL\S*|TSN|\b2\.?2\b)"""), Regex("""^\s*([A-Z0-9]{3})(?![A-Z0-9])""")).takeIf { t -> t.any { it.isLetter() } } ?: ""
         }
         if (hsn.isBlank() || tsn.isBlank()) for (l in up) {
             if (DATE.containsMatchIn(l)) continue
@@ -64,6 +64,17 @@ object VehicleParser {
             if (tsn.isBlank()) tsn = m.groupValues[2]
             break
         }
+
+        // Nächste Hauptuntersuchung (HU/TÜV): Monat und Jahr, z. B. "07.2026" neben "Nächste HU"
+        var hu = ""
+        val HUX = Regex("""(?<![\d.])(0[1-9]|1[0-2])\s?[./]\s?(20\d{2})(?!\d)""")
+        for (i in lines.indices) {
+            if (Regex("""(?i)n(ä|ae|a)chste\s+hu|\bHU\b|monat und jahr""").containsMatchIn(lines[i])) {
+                val m = (i..minOf(i + 2, lines.size - 1)).firstNotNullOfOrNull { k -> HUX.find(lines[k]) }
+                if (m != null) { hu = "${m.groupValues[1]}/${m.groupValues[2]}"; break }
+            }
+        }
+        if (hu.isBlank()) HUX.find(text)?.let { hu = "${it.groupValues[1]}/${it.groupValues[2]}" }
 
         // Kennzeichen: Feld "Amtliches Kennzeichen" (umrandetes Feld, Text steht davor/darunter/daneben).
         // Alle Kandidaten sammeln und nach Nähe zur Beschriftung bewerten.
@@ -87,7 +98,7 @@ object VehicleParser {
                 val lineHasDate = DATE.containsMatchIn(lines[i])
                 for (m in PL.findAll(src)) {
                     var a1 = m.groupValues[1]; val b1 = m.groupValues[2]; val n1 = m.groupValues[3]; val e1 = m.groupValues[4]
-                    if (a1.length + b1.length + n1.length < 4 || a1 in BAD || b1 in BAD) continue
+                    if (a1.length + b1.length + n1.length < 4 || a1 in BAD || b1 in BAD || n1.startsWith("0")) continue
                     if (lineHasDate && labelIdx.none { kotlin.math.abs(it - i) <= 3 }) continue
                     val rest = src.replace(m.value, " ").trim().length
                     var score = 1
@@ -129,15 +140,22 @@ object VehicleParser {
                 .filter { it.count { c -> c.isLetter() } >= 2 && !STOP.containsMatchIn(it) && !it.contains("identifizierung", true) && !it.contains("schlüssel", true) }
             if (after.isNotEmpty()) { make = after[0]; if (model.isBlank() && after.size > 1) model = after[1] }
         }
-        val full = listOf(make, model).filter { it.isNotBlank() }.joinToString(" ").take(60)
+        make = make.substringBefore(",").trim()
+        var code = ""
+        for (i in lines.indices) if (Regex("""(?i)\bD\s?[.,]?\s?1\b""").containsMatchIn(lines[i])) {
+            val nxt = lines.drop(i + 1).take(2).map { clean(it.replace(Regex("""^(?i)D\s?[.,]?\s?2\b\s*[:.\-]?"""), "")) }
+            code = nxt.firstOrNull { it.length in 1..8 && it.none { c -> c == ' ' } && !STOP.containsMatchIn(it) && it.any { c -> c.isLetterOrDigit() } && !it.equals(model, true) }.orEmpty()
+            break
+        }
+        val full = (listOf(make, model).filter { it.isNotBlank() }.joinToString(" ") + (if (code.isNotBlank() && make.isNotBlank()) " ($code)" else "")).take(60)
 
-        return VehicleData(plate = plate, fin = fin, ez = ez, make = full, plates = plates, hsn = hsn, tsn = tsn, holder = holder(lines))
+        return VehicleData(plate = plate, fin = fin, ez = ez, make = full, plates = plates, hsn = hsn, tsn = tsn, holder = holder(lines), hu = hu)
     }
 
     private val AUTH = Regex("""(?i)landkreis|landratsamt|stadt\b|gemeinde|zulassung|straßenverkehr|bürgerservice|behörde|amt\b|kfz-|kreis|regierung|polizei|tüv|dekra|prüf""")
     private val LABELC = Regex("""(?i)^\s*(?:C\.?\s?1\.?\s?[123]?|C\.?\s?2\.?\s?[123]?)\s*[:.\-]?\s*""")
     private val COMPANY = Regex("""(?i)gmbh|\bkg\b|\bug\b|\bag\b|e\.\s?k|gbr|\bohg\b|\bse\b|\bco\b|verein|stiftung|firma""")
-    private val CLEANLABEL = Regex("""(?i)^(name|vorname|anschrift|halter|name oder firmenname|c\.?\s?1\.?\s?[123])\b[:.\- ]*""")
+    private val CLEANLABEL = Regex("""(?i)^(name|vornamen?(?:\s*\(n\))?|anschrift|halter|name oder firmenname|c\.?\s?1\.?\s?[123])\b[:.\- ]*""")
 
     /** Fahrzeughalter (Name, Anschrift) von Seite 1: Zeile mit PLZ + Ort, davor Straße, davor der Name. */
     fun holder(lines: List<String>): Party? {
@@ -151,9 +169,9 @@ object VehicleParser {
             if (!Regex("""\p{L}.*\d""").containsMatchIn(street) || street.length < 5) continue
             val names = ArrayList<String>()
             var k = i - 2
-            while (k >= 0 && names.size < 2 && i - k <= 4) {
+            while (k >= 0 && names.size < 2 && i - k <= 9) {
                 val t = lines[k].replace(LABELC, "").replace(CLEANLABEL, "").trim()
-                if (t.isEmpty()) { k--; continue }
+                if (t.count { it.isLetter() } < 3) { k--; continue }
                 if (t.any { it.isDigit() } || t.length < 2 || AUTH.containsMatchIn(t) || t.contains("Zulassungsbescheinigung", true)) break
                 names.add(0, t); k--
             }
@@ -165,5 +183,5 @@ object VehicleParser {
         return null
     }
 
-    fun count(v: VehicleData): Int = listOf(v.plate, v.fin, v.ez, v.make, v.hsn, v.tsn).count { it.isNotBlank() } + (if (v.holder != null) 1 else 0)
+    fun count(v: VehicleData): Int = listOf(v.plate, v.fin, v.ez, v.make, v.hsn, v.tsn, v.hu).count { it.isNotBlank() } + (if (v.holder != null) 1 else 0)
 }
