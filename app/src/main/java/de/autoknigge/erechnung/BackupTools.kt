@@ -129,22 +129,35 @@ class BackupReminderWorker(ctx: Context, p: WorkerParameters) : Worker(ctx, p) {
     override fun doWork(): Result {
         val ctx = applicationContext
         val prefs = ctx.getSharedPreferences("sicherung", Context.MODE_PRIVATE)
-        if (!prefs.getBoolean("remind", false) || !Vault.has(ctx)) return Result.success()
+        val backupOn = prefs.getBoolean("remind", false) && Vault.has(ctx)
+        val offersOn = prefs.getBoolean("offer_remind", true)
+        if (!backupOn && !offersOn) return Result.success()
         BackupReminder.schedule(ctx, true, true)
-        val f = File(ctx.filesDir, "daten.json")
-        if (!f.exists() || f.lastModified() <= prefs.getLong("last", 0L)) return Result.success()
         if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return Result.success()
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.createNotificationChannel(NotificationChannel(BackupReminder.CHANNEL, "Sicherung", NotificationManager.IMPORTANCE_DEFAULT))
-        val i = Intent(ctx, MainActivity::class.java).apply {
-            putExtra("sicherung", true); addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        nm.createNotificationChannel(NotificationChannel(BackupReminder.CHANNEL, "Erinnerungen", NotificationManager.IMPORTANCE_DEFAULT))
+        fun notify(id: Int, title: String, text: String, extra: String?) {
+            val i = Intent(ctx, MainActivity::class.java).apply {
+                if (extra != null) putExtra(extra, true); addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            val pi = PendingIntent.getActivity(ctx, id, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val n = NotificationCompat.Builder(ctx, BackupReminder.CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text)
+                .setContentIntent(pi).setAutoCancel(true).build()
+            try { NotificationManagerCompat.from(ctx).notify(id, n) } catch (e: SecurityException) {}
         }
-        val pi = PendingIntent.getActivity(ctx, 7, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(ctx, BackupReminder.CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Sicherung senden?")
-            .setContentText("Seit der letzten Sicherung hat sich etwas geändert. Tippen zum Senden.")
-            .setContentIntent(pi).setAutoCancel(true).build()
-        try { NotificationManagerCompat.from(ctx).notify(7, n) } catch (e: SecurityException) {}
+        val f = File(ctx.filesDir, "daten.json")
+        if (backupOn && f.exists() && f.lastModified() > prefs.getLong("last", 0L))
+            notify(7, "Sicherung senden?", "Seit der letzten Sicherung hat sich etwas geändert. Tippen zum Senden.", "sicherung")
+        if (offersOn) {
+            val td = java.time.LocalDate.now().toString()
+            val waiting = Store.load(ctx).invoices.count { offerWaiting(it, td) }
+            val lastN = prefs.getString("offer_notified", "") ?: ""
+            if (waiting > 0 && (lastN.isBlank() || daysBetween(lastN, td) >= 2)) {
+                notify(8, "Angebot wartet auf Unterschrift", if (waiting == 1) "Ein Angebot ist noch nicht unterschrieben zurück. Beim Kunden nachfragen?" else "$waiting Angebote sind noch nicht unterschrieben zurück. Beim Kunden nachfragen?", null)
+                prefs.edit().putString("offer_notified", td).apply()
+            }
+        }
         return Result.success()
     }
 }

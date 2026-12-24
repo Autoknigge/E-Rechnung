@@ -359,3 +359,7 @@ fun cashWarning(inv: Invoice): String? {
         else -> null
     }
 }
+
+/** Angebot verschickt, aber seit mindestens 3 Tagen weder angenommen noch unterschrieben zurück (und noch gültig). */
+fun offerWaiting(inv: Invoice, todayIso: String): Boolean = inv.offer && inv.exported && inv.custSig.isBlank() && inv.custSigDate.isBlank() &&
+    inv.convertedTo.isBlank() && inv.dueDate >= todayIso && daysBetween(inv.date, todayIso) >= 3

@@ -291,8 +291,22 @@ object PdfRender {
         val custBmp = if (inv.custSig.isNotBlank()) decodeSig(inv.custSig) else null
         val showIssuer = inv.sign && sig != null
         if (showIssuer || inv.offer) {
-            if (y > 690) cv = newPage()
+            if (y > (if (inv.offer) 630 else 690)) cv = newPage()
             y += 10
+            if (inv.offer && inv.custSig.isBlank() && inv.custSigDate.isBlank()) {
+                val s = inv.seller
+                val until = fmtDate(inv.dueDate.ifBlank { inv.date })
+                val hint = "Zur Annahme bitte dieses Angebot unterschreiben und bis zum $until zurücksenden" +
+                    (if (s.email.isNotBlank()) " per E-Mail an ${s.email}" else "") +
+                    (if (s.street.isNotBlank()) (if (s.email.isNotBlank()) " oder" else "") + " per Post an ${s.name}, ${s.street}, ${s.zip} ${s.city}" else "") + "."
+                var cur = ""
+                for (w in hint.split(" ")) {
+                    val test = if (cur.isEmpty()) w else "$cur $w"
+                    if (bold.measureText(test) > 500f && cur.isNotEmpty()) { cv.drawText(cur, ML, y, bold); y += 13f; cur = w } else cur = test
+                }
+                if (cur.isNotEmpty()) { cv.drawText(cur, ML, y, bold); y += 13f }
+                y += 8
+            }
             val top = y
             val boxH = 46f
             val dark = Paint(line).apply { color = Color.GRAY }

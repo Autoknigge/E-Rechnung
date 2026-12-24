@@ -63,6 +63,25 @@ class MainActivity : AppCompatActivity() {
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
     private val restorePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) askRestore(uri) }
+    private var signedFor: String? = null
+    private val signedPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val id = signedFor; signedFor = null
+        val inv = data.invoices.firstOrNull { it.id == id }
+        if (uri != null && inv != null) try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            if (bytes != null) {
+                val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+                val ext = if (mime.contains("pdf")) "pdf" else if (mime.contains("png")) "png" else "jpg"
+                val name = "${safe(inv.number)}_unterschrieben.$ext"
+                File(Store.archiveDir(this), name).writeBytes(bytes)
+                Backup.write(this, name, mime, bytes)
+                val i = data.invoices.indexOf(inv)
+                data.invoices[i] = inv.copy(custSigDate = inv.custSigDate.ifBlank { today() }); persist()
+                Toast.makeText(this, "Im Archiv abgelegt: $name", Toast.LENGTH_LONG).show()
+                viewInvoice(data.invoices[i])
+            }
+        } catch (e: Exception) { Toast.makeText(this, "Datei konnte nicht gelesen werden.", Toast.LENGTH_LONG).show() }
+    }
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -203,7 +222,7 @@ class MainActivity : AppCompatActivity() {
             }
         })
         if (intent?.getBooleanExtra("sicherung", false) == true) { intent.removeExtra("sicherung"); pendingBackup = true }
-        if (getSharedPreferences("sicherung", MODE_PRIVATE).getBoolean("remind", false)) BackupReminder.schedule(this, true)
+        getSharedPreferences("sicherung", MODE_PRIVATE).let { if (it.getBoolean("remind", false) || it.getBoolean("offer_remind", true)) BackupReminder.schedule(this, true) }
         val start: () -> Unit = {
             home()
             if (pendingBackup) { pendingBackup = false; sendBackup() }
@@ -392,6 +411,14 @@ class MainActivity : AppCompatActivity() {
                 if (over.isNotEmpty()) c.addView(tv("davon überfällig: ${money(sumOver)} € (${over.size})", 14f, BAD, true), lp(2))
                 c.addView(tv("Tippen zeigt die offenen Rechnungen.", 12f, DIM), lp(2))
                 c.setOnClickListener { homeFilter = 1; home() }
+            }
+            val waitingOffers = data.invoices.filter { offerWaiting(it, td) }
+            if (waitingOffers.isNotEmpty()) {
+                val c = card(col, 10)
+                c.addView(tv("Angebote warten auf Unterschrift", 13f, DIM))
+                c.addView(tv("${waitingOffers.size} Angebot${if (waitingOffers.size == 1) "" else "e"} ohne Rückantwort", 16f, GOLD, true), lp(2))
+                c.addView(tv("Tippen zeigt die Angebote. Beim Kunden nachfragen, ob das Angebot unterschrieben zurückkommt.", 12f, DIM), lp(2))
+                c.setOnClickListener { homeFilter = 3; home() }
             }
             col.addView(tv("Deine Belege", 17f, GOLD, true), lp(18, 4))
             val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -788,9 +815,9 @@ class MainActivity : AppCompatActivity() {
         if (inv.offer) {
             return when {
                 inv.convertedTo.isNotBlank() -> "in Rechnung ${inv.convertedTo} umgewandelt" to GOOD
-                inv.custSig.isNotBlank() -> "vom Kunden unterschrieben" to GOOD
+                inv.custSig.isNotBlank() || inv.custSigDate.isNotBlank() -> ("vom Kunden angenommen" + (if (inv.custSigDate.isNotBlank()) " am ${isoToDe(inv.custSigDate)}" else "")) to GOOD
                 inv.dueDate.isNotBlank() && inv.dueDate < td -> "Gültigkeit abgelaufen" to DIM
-                inv.exported -> "verschickt" to GOLD
+                inv.exported -> "wartet auf Unterschrift seit ${daysBetween(inv.date, td)} Tagen" to GOLD
                 else -> "Entwurf" to DIM
             }
         }
@@ -1503,7 +1530,17 @@ class MainActivity : AppCompatActivity() {
                         if (i >= 0) { data.invoices[i] = inv.copy(custSig = s, custSigDate = today()); persist(); viewInvoice(data.invoices[i]) }
                     }
                 }, lp(8))
-                if (inv.custSig.isNotBlank()) col.addView(button("Kunden-Unterschrift entfernen") {
+                if (inv.custSigDate.isBlank() && inv.custSig.isBlank()) col.addView(button("Unterschriebenes Angebot zurückerhalten") {
+                    val t = today().split("-")
+                    DatePickerDialog(this, { _, y, m, d ->
+                        val i = data.invoices.indexOfFirst { it.id == inv.id }
+                        if (i >= 0) { data.invoices[i] = inv.copy(custSigDate = String.format("%04d-%02d-%02d", y, m + 1, d)); persist(); viewInvoice(data.invoices[i]) }
+                    }, t[0].toInt(), t[1].toInt() - 1, t[2].toInt()).show()
+                }, lp(8))
+                col.addView(button("Scan oder Foto des unterschriebenen Angebots ablegen") {
+                    signedFor = inv.id; try { signedPicker.launch(arrayOf("image/*", "application/pdf")) } catch (e: Exception) {}
+                }, lp(8))
+                if (inv.custSig.isNotBlank() || inv.custSigDate.isNotBlank()) col.addView(button("Annahme zurücksetzen") {
                     val i = data.invoices.indexOfFirst { it.id == inv.id }
                     if (i >= 0) { data.invoices[i] = inv.copy(custSig = "", custSigDate = ""); persist(); viewInvoice(data.invoices[i]) }
                 }, lp(8))
@@ -1564,6 +1601,7 @@ class MainActivity : AppCompatActivity() {
             }
             File(Store.archiveDir(this), name).writeBytes(bytes)
             data.invoices.indexOfFirst { it.id == inv.id }.let { i -> if (i >= 0 && !data.invoices[i].exported) { data.invoices[i] = data.invoices[i].copy(exported = true); persist() } }
+            if (inv.offer) askNotificationsOnce()
             Backup.write(this, name, mime, bytes)
             val share = File(cacheDir, "teilen").also { it.mkdirs() }
             val f = File(share, name); f.writeBytes(bytes)
@@ -1606,6 +1644,43 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Erzeugt die verschlüsselte Sicherung und öffnet das Senden-Menü (E-Mail, Cloud, Messenger …). */
+    /** Beim ersten verschickten Angebot einmal um die Erlaubnis für die Erinnerung bitten. */
+    private fun askNotificationsOnce() {
+        val p = getSharedPreferences("sicherung", MODE_PRIVATE)
+        if (p.getBoolean("notif_asked", false) || !p.getBoolean("offer_remind", true)) return
+        p.edit().putBoolean("notif_asked", true).apply()
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            AlertDialog.Builder(this).setTitle("Erinnerung an Angebote")
+                .setMessage("Soll die App dich erinnern, wenn ein Angebot nach 3 Tagen noch nicht unterschrieben zurück ist? Dafür braucht sie die Erlaubnis für Benachrichtigungen. Du kannst das unter „Archiv und Sicherung“ ändern.")
+                .setPositiveButton("Ja") { _, _ -> notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+                .setNegativeButton("Nein", null).show()
+        }
+    }
+
+    private fun reminderCard(col: LinearLayout) {
+        val bs = getSharedPreferences("sicherung", MODE_PRIVATE)
+        val c = card(col, 14)
+        c.addView(tv("Erinnerungen", 16f, GOLD, true))
+        val of = CheckBox(this).apply {
+            text = "Erinnern, wenn ein Angebot nach 3 Tagen nicht unterschrieben zurück ist"; setTextColor(INK); isChecked = bs.getBoolean("offer_remind", true)
+            setOnCheckedChangeListener { _, on ->
+                bs.edit().putBoolean("offer_remind", on).apply()
+                BackupReminder.schedule(this@MainActivity, on || bs.getBoolean("remind", false))
+                if (on && android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        c.addView(of, lp(8))
+        c.addView(button("Uhrzeit der Erinnerungen: " + String.format("%02d:%02d", BackupReminder.hour(this), BackupReminder.minute(this))) {
+            android.app.TimePickerDialog(this, { _, h, mi ->
+                BackupReminder.setTime(this, h, mi)
+                BackupReminder.schedule(this, bs.getBoolean("offer_remind", true) || bs.getBoolean("remind", false))
+                archive()
+            }, BackupReminder.hour(this), BackupReminder.minute(this), true).show()
+        }, lp(8))
+        c.addView(tv("Die Erinnerungen (auch die an die Sicherung) kommen einmal täglich zur gewählten Uhrzeit. Android kann sie um einige Minuten verschieben.", 12f, DIM), lp(4))
+    }
+
     private fun sendBackup() {
         if (Vault.has(this) && getSharedPreferences("sicherung", MODE_PRIVATE).getBoolean("bio_gate", false) && AppLock.deviceAuthAvailable(this)) {
             AppLock.authenticate(this, "Sicherung senden", "Fingerabdruck oder Gerätesperre bestätigen", { doSendBackup() })
@@ -1726,14 +1801,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             c.addView(rem, lp(10))
-            c.addView(button("Uhrzeit der Erinnerung: " + String.format("%02d:%02d", BackupReminder.hour(this), BackupReminder.minute(this))) {
-                android.app.TimePickerDialog(this, { _, h, mi ->
-                    BackupReminder.setTime(this, h, mi)
-                    if (bs.getBoolean("remind", false)) BackupReminder.schedule(this, true)
-                    archive()
-                }, BackupReminder.hour(this), BackupReminder.minute(this), true).show()
-            }, lp(8))
-            c.addView(tv("Die Erinnerung ist eine Benachrichtigung auf dem Handy. Ein Tipp darauf öffnet das Senden-Menü mit der fertigen Datei. Sie kommt einmal täglich zur gewählten Uhrzeit (Android kann sie um einige Minuten verschieben) und nur, wenn sich etwas geändert hat.", 12f, DIM), lp(2))
+            c.addView(tv("Die Erinnerung ist eine Benachrichtigung auf dem Handy. Ein Tipp darauf öffnet das Senden-Menü mit der fertigen Datei. Sie kommt zur Uhrzeit unter „Erinnerungen“ und nur, wenn sich etwas geändert hat.", 12f, DIM), lp(2))
             if (AppLock.deviceAuthAvailable(this)) {
                 val gate = CheckBox(this).apply {
                     text = "Vor dem Senden Fingerabdruck oder Gerätesperre verlangen"; setTextColor(INK); isChecked = bs.getBoolean("bio_gate", false)
@@ -1751,6 +1819,7 @@ class MainActivity : AppCompatActivity() {
         backStack.add { home() }
         show("Archiv und Sicherung", { backStack.removeLastOrNull(); home() }) { col ->
             backupCard(col)
+            reminderCard(col)
             securityCard(col)
             val c = card(col, 14)
             val tree = Backup.tree(this)
