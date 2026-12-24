@@ -68,7 +68,7 @@ object PdfRender {
         cv.drawText(fmtDate(todayIso), MR - ink.measureText(fmtDate(todayIso)), y + 68, ink)
         y = by + 34
         val calc = reminderCalc(inv, todayIso, ratePct, fee)
-        val head = if (level >= 2) "Mahnung zur Rechnung ${inv.number}" else "Zahlungserinnerung zur Rechnung ${inv.number}"
+        val head = reminderName(level) + " zur Rechnung ${inv.number}"
         cv.drawText(head, ML, y, title); y += 28
 
         fun para(text: String) {
@@ -83,7 +83,8 @@ object PdfRender {
         para("Sehr geehrte Damen und Herren,")
         val gross = totals(inv).gross
         para("zu unserer Rechnung Nr. ${inv.number} vom ${fmtDate(inv.date)} über ${money(gross)} € (fällig am ${fmtDate(inv.dueDate.ifBlank { inv.date })}) konnten wir bis heute keinen vollständigen Zahlungseingang feststellen.")
-        if (level >= 2) para("Trotz unserer Zahlungserinnerung ist der Betrag noch offen. Wir bitten Sie, den unten genannten Gesamtbetrag bis zum ${fmtDate(deadlineIso)} zu begleichen. Andernfalls behalten wir uns weitere Schritte vor.")
+        if (level >= 3) para("Trotz unserer Zahlungserinnerung und Mahnung ist der Betrag weiterhin offen. Dies ist unsere letzte Mahnung. Wir fordern Sie auf, den unten genannten Gesamtbetrag bis zum ${fmtDate(deadlineIso)} zu begleichen. Nach fruchtlosem Ablauf der Frist werden wir die Forderung ohne weitere Ankündigung gerichtlich geltend machen oder einem Inkassounternehmen übergeben. Dadurch entstehen Ihnen weitere Kosten.")
+        else if (level == 2) para("Trotz unserer Zahlungserinnerung ist der Betrag noch offen. Wir bitten Sie, den unten genannten Gesamtbetrag bis zum ${fmtDate(deadlineIso)} zu begleichen. Andernfalls behalten wir uns weitere Schritte vor.")
         else para("Möglicherweise haben Sie die Zahlung übersehen. Wir bitten Sie, den offenen Betrag bis zum ${fmtDate(deadlineIso)} zu begleichen. Falls sich Ihre Zahlung mit diesem Schreiben überschnitten hat, betrachten Sie es bitte als gegenstandslos.")
         if (skontoAmount(inv).signum() > 0) para("Ein vereinbarter Skonto ist abgelaufen und kann nicht mehr abgezogen werden.")
         y += 4

@@ -131,7 +131,8 @@ class BackupReminderWorker(ctx: Context, p: WorkerParameters) : Worker(ctx, p) {
         val prefs = ctx.getSharedPreferences("sicherung", Context.MODE_PRIVATE)
         val backupOn = prefs.getBoolean("remind", false) && Vault.has(ctx)
         val offersOn = prefs.getBoolean("offer_remind", true)
-        if (!backupOn && !offersOn) return Result.success()
+        val overdueOn = prefs.getBoolean("overdue_remind", true)
+        if (!backupOn && !offersOn && !overdueOn) return Result.success()
         BackupReminder.schedule(ctx, true, true)
         if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return Result.success()
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -149,6 +150,15 @@ class BackupReminderWorker(ctx: Context, p: WorkerParameters) : Worker(ctx, p) {
         val f = File(ctx.filesDir, "daten.json")
         if (backupOn && f.exists() && f.lastModified() > prefs.getLong("last", 0L))
             notify(7, "Sicherung senden?", "Seit der letzten Sicherung hat sich etwas geändert. Tippen zum Senden.", "sicherung")
+        if (overdueOn) {
+            val td = java.time.LocalDate.now().toString()
+            val due = Store.load(ctx).invoices.count { reminderDue(it, td) }
+            val lastN = prefs.getString("overdue_notified", "") ?: ""
+            if (due > 0 && (lastN.isBlank() || daysBetween(lastN, td) >= 2)) {
+                notify(9, "Mahnung fällig", if (due == 1) "Eine Rechnung ist überfällig. Zahlungserinnerung oder Mahnung erstellen?" else "$due Rechnungen sind überfällig. Zahlungserinnerung oder Mahnung erstellen?", null)
+                prefs.edit().putString("overdue_notified", td).apply()
+            }
+        }
         if (offersOn) {
             val td = java.time.LocalDate.now().toString()
             val waiting = Store.load(ctx).invoices.count { offerWaiting(it, td) }

@@ -222,7 +222,7 @@ class MainActivity : AppCompatActivity() {
             }
         })
         if (intent?.getBooleanExtra("sicherung", false) == true) { intent.removeExtra("sicherung"); pendingBackup = true }
-        getSharedPreferences("sicherung", MODE_PRIVATE).let { if (it.getBoolean("remind", false) || it.getBoolean("offer_remind", true)) BackupReminder.schedule(this, true) }
+        getSharedPreferences("sicherung", MODE_PRIVATE).let { if (it.getBoolean("remind", false) || it.getBoolean("offer_remind", true) || it.getBoolean("overdue_remind", true)) BackupReminder.schedule(this, true) }
         val start: () -> Unit = {
             home()
             if (pendingBackup) { pendingBackup = false; sendBackup() }
@@ -411,6 +411,14 @@ class MainActivity : AppCompatActivity() {
                 c.addView(tv("${money(sumOpen)} € · ${receivable.size} Rechnung${if (receivable.size == 1) "" else "en"}", 18f, GOLD, true), lp(2))
                 if (over.isNotEmpty()) c.addView(tv("davon überfällig: ${money(sumOver)} € (${over.size})", 14f, BAD, true), lp(2))
                 c.addView(tv("Tippen zeigt die offenen Rechnungen.", 12f, DIM), lp(2))
+                c.setOnClickListener { homeFilter = 1; home() }
+            }
+            val dueRem = data.invoices.filter { reminderDue(it, td) }
+            if (dueRem.isNotEmpty()) {
+                val c = card(col, 10)
+                c.addView(tv("Mahnung fällig", 13f, DIM))
+                c.addView(tv("${dueRem.size} überfällige Rechnung${if (dueRem.size == 1) "" else "en"}", 16f, BAD, true), lp(2))
+                c.addView(tv("Tippen zeigt die offenen Rechnungen. Dort kannst du die nächste Stufe erstellen.", 12f, DIM), lp(2))
                 c.setOnClickListener { homeFilter = 1; home() }
             }
             val waitingOffers = data.invoices.filter { offerWaiting(it, td) }
@@ -892,13 +900,12 @@ class MainActivity : AppCompatActivity() {
         val kind = inv.buyer.kind.ifBlank { data.customers.firstOrNull { it.name == inv.buyer.name && it.zip == inv.buyer.zip }?.kind ?: "" }
         val business = kind == "business"
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
-        var level = if (inv.reminders.isEmpty()) 1 else 2
+        var level = nextReminderLevel(inv)
         val rg = android.widget.RadioGroup(this)
-        val r1 = android.widget.RadioButton(this).apply { text = "Zahlungserinnerung (freundlich)"; setTextColor(INK); id = 1001 }
-        val r2 = android.widget.RadioButton(this).apply { text = "Mahnung (bestimmter)"; setTextColor(INK); id = 1002 }
-        rg.addView(r1); rg.addView(r2)
-        rg.check(if (level == 1) 1001 else 1002)
-        rg.setOnCheckedChangeListener { _, id -> level = if (id == 1001) 1 else 2 }
+        val names = listOf("Zahlungserinnerung (freundlich)", "Mahnung (bestimmter)", "Letzte Mahnung (mit Hinweis auf Inkasso / gerichtliche Schritte)")
+        names.forEachIndexed { k, n -> rg.addView(android.widget.RadioButton(this).apply { text = n; setTextColor(INK); id = 1001 + k }) }
+        rg.check(1000 + level)
+        rg.setOnCheckedChangeListener { _, id -> level = id - 1000 }
         box.addView(rg, lp(4))
         val daysE = field(box, "Frist in Tagen ab heute", "7", InputType.TYPE_CLASS_NUMBER)
         val calcT = tv("", 13f, GOLD, true)
@@ -937,9 +944,9 @@ class MainActivity : AppCompatActivity() {
                     val pdf = PdfRender.renderReminder(inv, Logo.load(this), if (data.signature.isNotBlank()) PdfRender.decodeSig(data.signature) else null,
                         level, td, plusDays(td, days), rate, fee)
                     val i = data.invoices.indexOfFirst { it.id == inv.id }
-                    if (i >= 0) { data.invoices[i] = inv.copy(reminders = inv.reminders + "$td|$level"); persist() }
-                    val label = if (level == 2) "mahnung" else "zahlungserinnerung"
-                    shareFile("${safe(inv.number)}_${label}_$td.pdf", "application/pdf", pdf, (if (level == 2) "Mahnung " else "Zahlungserinnerung ") + "zu Rechnung " + inv.number)
+                    if (i >= 0) { data.invoices[i] = inv.copy(reminders = inv.reminders + "$td|$level|${plusDays(td, days)}"); persist() }
+                    val label = reminderName(level).lowercase().replace(" ", "_")
+                    shareFile("${safe(inv.number)}_${label}_$td.pdf", "application/pdf", pdf, reminderName(level) + " zu Rechnung " + inv.number)
                     if (i >= 0) viewInvoice(data.invoices[i])
                 } catch (e: Exception) {
                     Toast.makeText(this, "Fehler beim Erzeugen: ${e.message}", Toast.LENGTH_LONG).show()
@@ -1551,10 +1558,19 @@ class MainActivity : AppCompatActivity() {
                     }
                     inv.reminders.forEach { r ->
                         val p = r.split("|")
-                        sc.addView(tv("• ${if (p.getOrNull(1) == "2") "Mahnung" else "Zahlungserinnerung"} erstellt am ${isoToDe(p[0])}", 13f, DIM), lp(4))
+                        sc.addView(tv("• ${reminderName(p.getOrNull(1)?.toIntOrNull() ?: 1)} erstellt am ${isoToDe(p[0])}" + (p.getOrNull(2)?.let { " (Frist bis ${isoToDe(it)})" } ?: ""), 13f, DIM), lp(4))
                     }
                     if (payState(inv) < 2 && inv.exported && inv.dueDate.isNotBlank() && inv.dueDate < today()) {
-                        sc.addView(button(if (inv.reminders.isEmpty()) "Zahlungserinnerung erstellen" else "Mahnung erstellen") { reminderDialog(inv) }, lp(10))
+                        val lastL = lastReminderLevel(inv); val dl = lastReminderDeadline(inv)
+                        if (lastL >= 3) {
+                            sc.addView(tv("Alle Mahnstufen sind erstellt. Weitere Schritte (Inkasso, gerichtliches Mahnverfahren) bitte mit Anwalt oder Inkassodienst klären.", 13f, BAD, true), lp(6))
+                        } else if (lastL > 0 && dl.isNotBlank() && dl >= today()) {
+                            sc.addView(tv("Frist der ${reminderName(lastL)} läuft bis ${isoToDe(dl)}. Erst danach ist die nächste Stufe fällig.", 13f, GOLD, true), lp(6))
+                            sc.addView(button("${reminderName(nextReminderLevel(inv))} trotzdem jetzt erstellen") { reminderDialog(inv) }, lp(10))
+                        } else {
+                            if (lastL > 0 && dl.isNotBlank()) sc.addView(tv("Frist der ${reminderName(lastL)} ist am ${isoToDe(dl)} abgelaufen.", 13f, BAD, true), lp(6))
+                            sc.addView(button(reminderName(nextReminderLevel(inv)) + " erstellen") { reminderDialog(inv) }, lp(10))
+                        }
                     }
                     if (payState(inv) < 2) {
                         sc.addView(button("Zahlungseingang erfassen", true) { addPayment(inv) }, lp(10))
@@ -1673,7 +1689,7 @@ class MainActivity : AppCompatActivity() {
             }
             File(Store.archiveDir(this), name).writeBytes(bytes)
             data.invoices.indexOfFirst { it.id == inv.id }.let { i -> if (i >= 0 && !data.invoices[i].exported) { data.invoices[i] = data.invoices[i].copy(exported = true); persist() } }
-            if (inv.offer) askNotificationsOnce()
+            askNotificationsOnce()
             Backup.write(this, name, mime, bytes)
             val share = File(cacheDir, "teilen").also { it.mkdirs() }
             val f = File(share, name); f.writeBytes(bytes)
@@ -1719,11 +1735,11 @@ class MainActivity : AppCompatActivity() {
     /** Beim ersten verschickten Angebot einmal um die Erlaubnis für die Erinnerung bitten. */
     private fun askNotificationsOnce() {
         val p = getSharedPreferences("sicherung", MODE_PRIVATE)
-        if (p.getBoolean("notif_asked", false) || !p.getBoolean("offer_remind", true)) return
+        if (p.getBoolean("notif_asked", false)) return
         p.edit().putBoolean("notif_asked", true).apply()
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            AlertDialog.Builder(this).setTitle("Erinnerung an Angebote")
-                .setMessage("Soll die App dich erinnern, wenn ein Angebot nach 3 Tagen noch nicht unterschrieben zurück ist? Dafür braucht sie die Erlaubnis für Benachrichtigungen. Du kannst das unter „Archiv und Sicherung“ ändern.")
+            AlertDialog.Builder(this).setTitle("Erinnerungen")
+                .setMessage("Soll die App dich erinnern, wenn eine Rechnung überfällig ist (Mahnung fällig) oder ein Angebot nach 3 Tagen noch nicht unterschrieben zurück ist? Dafür braucht sie die Erlaubnis für Benachrichtigungen. Du kannst das unter „Archiv und Sicherung“ ändern.")
                 .setPositiveButton("Ja") { _, _ -> notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
                 .setNegativeButton("Nein", null).show()
         }
@@ -1737,16 +1753,26 @@ class MainActivity : AppCompatActivity() {
             text = "Erinnern, wenn ein Angebot nach 3 Tagen nicht unterschrieben zurück ist"; setTextColor(INK); isChecked = bs.getBoolean("offer_remind", true)
             setOnCheckedChangeListener { _, on ->
                 bs.edit().putBoolean("offer_remind", on).apply()
-                BackupReminder.schedule(this@MainActivity, on || bs.getBoolean("remind", false))
+                BackupReminder.schedule(this@MainActivity, on || bs.getBoolean("remind", false) || bs.getBoolean("overdue_remind", true))
                 if (on && android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                     notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
             }
         }
         c.addView(of, lp(8))
+        val od = CheckBox(this).apply {
+            text = "Erinnern, wenn eine Rechnung überfällig ist und die nächste Mahnstufe fällig wird"; setTextColor(INK); isChecked = bs.getBoolean("overdue_remind", true)
+            setOnCheckedChangeListener { _, on ->
+                bs.edit().putBoolean("overdue_remind", on).apply()
+                BackupReminder.schedule(this@MainActivity, on || bs.getBoolean("remind", false) || bs.getBoolean("offer_remind", true))
+                if (on && android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        c.addView(od, lp(8))
         c.addView(button("Uhrzeit der Erinnerungen: " + String.format("%02d:%02d", BackupReminder.hour(this), BackupReminder.minute(this))) {
             android.app.TimePickerDialog(this, { _, h, mi ->
                 BackupReminder.setTime(this, h, mi)
-                BackupReminder.schedule(this, bs.getBoolean("offer_remind", true) || bs.getBoolean("remind", false))
+                BackupReminder.schedule(this, bs.getBoolean("offer_remind", true) || bs.getBoolean("remind", false) || bs.getBoolean("overdue_remind", true))
                 archive()
             }, BackupReminder.hour(this), BackupReminder.minute(this), true).show()
         }, lp(8))

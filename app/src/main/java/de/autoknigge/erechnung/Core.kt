@@ -388,3 +388,23 @@ fun cashWarning(inv: Invoice): String? {
 /** Angebot verschickt, aber seit mindestens 3 Tagen weder angenommen noch unterschrieben zurück (und noch gültig). */
 fun offerWaiting(inv: Invoice, todayIso: String): Boolean = inv.offer && inv.exported && inv.custSig.isBlank() && inv.custSigDate.isBlank() &&
     inv.convertedTo.isBlank() && inv.dueDate >= todayIso && daysBetween(inv.date, todayIso) >= 3
+
+fun reminderName(level: Int): String = when (level) { 1 -> "Zahlungserinnerung"; 2 -> "Mahnung"; else -> "Letzte Mahnung" }
+
+/** Letzte erstellte Mahnstufe (0 = noch keine). Einträge: "datum|stufe|frist". */
+fun lastReminderLevel(inv: Invoice): Int = inv.reminders.maxOfOrNull { it.split("|").getOrNull(1)?.toIntOrNull() ?: 1 } ?: 0
+
+/** Frist der zuletzt erstellten Erinnerung/Mahnung (leer, wenn keine oder unbekannt). */
+fun lastReminderDeadline(inv: Invoice): String = inv.reminders.lastOrNull()?.split("|")?.getOrNull(2) ?: ""
+
+fun nextReminderLevel(inv: Invoice): Int = (lastReminderLevel(inv) + 1).coerceAtMost(3)
+
+/** Rechnung ist überfällig und die nächste Mahnstufe ist fällig (Frist der letzten Stufe abgelaufen, noch nicht "letzte Mahnung"). */
+fun reminderDue(inv: Invoice, todayIso: String): Boolean {
+    if (inv.offer || inv.credit || !inv.exported || inv.dueDate.isBlank() || inv.dueDate >= todayIso || payState(inv) >= 2) return false
+    val last = lastReminderLevel(inv)
+    if (last >= 3) return false
+    if (last == 0) return true
+    val dl = lastReminderDeadline(inv)
+    return dl.isBlank() || dl < todayIso
+}

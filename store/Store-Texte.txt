@@ -26,6 +26,7 @@ DAS KANN DIE APP
 • Firmenlogo auf der Rechnung
 • Firmendaten aus Briefbogen, Visitenkarte oder Rechnung einlesen: Foto oder PDF genügt, die Texterkennung läuft auf dem Handy, bei Absender und Kunde
 • Angebote schreiben und mit einem Tipp in eine Rechnung umwandeln
+• Mahnwesen in drei Stufen (Zahlungserinnerung, Mahnung, letzte Mahnung) mit Fristen und Erinnerung bei fälligen Mahnungen
 • Sofortverkauf ohne Kundenangabe (bar, EC-/Kreditkarte, Google Pay, Apple Pay, PayPal, Sofortüberweisung; Kleinbetragsrechnung bis 250 €), sofort als bezahlt gebucht
 • Zahlungseingänge erfassen (ganz oder teilweise), offene und überfällige Rechnungen im Blick
 • Rabatt und Skonto auf Angebot und Rechnung, auch in der E-Rechnung (XRechnung, ZUGFeRD)
