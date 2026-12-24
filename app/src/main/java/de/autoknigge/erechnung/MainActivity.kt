@@ -1655,11 +1655,12 @@ class MainActivity : AppCompatActivity() {
                     persist(); backStack.clear(); home()
                 }
                 val hasFiles = Store.archiveDir(this).listFiles()?.any { it.name.startsWith(safe(inv.number) + "_") || it.name == safe(inv.number) + ".pdf" } == true
+                fun guarded(w: Boolean) { if (inv.exported || hasFiles) verifyDelete { remove(w) } else remove(w) }
                 if (!hasFiles || inv.offer) AlertDialog.Builder(this).setMessage(if (inv.offer) "Dieses Angebot wirklich löschen?" else "Diese Rechnung wirklich löschen?")
-                    .setPositiveButton("Löschen") { _, _ -> remove(false) }.setNegativeButton("Abbrechen", null).show()
+                    .setPositiveButton("Löschen") { _, _ -> guarded(false) }.setNegativeButton("Abbrechen", null).show()
                 else AlertDialog.Builder(this).setTitle("Rechnung löschen").setMessage("Zu dieser Rechnung gibt es Dateien im Archiv, die vielleicht beim Kunden sind. Löschst du die Dateien mit, wird die Nummer ${inv.number} wieder frei und neu vergeben. Das ist nur in Ordnung, wenn die Rechnung nie beim Kunden war. Sonst ist eine Gutschrift (Storno) richtig.")
-                    .setPositiveButton("Rechnung und Dateien löschen") { _, _ -> remove(true) }
-                    .setNeutralButton("Nur Rechnung löschen") { _, _ -> remove(false) }
+                    .setPositiveButton("Rechnung und Dateien löschen") { _, _ -> guarded(true) }
+                    .setNeutralButton("Nur Rechnung löschen") { _, _ -> guarded(false) }
                     .setNegativeButton("Abbrechen", null).show()
             }, lp(8))
         }
@@ -1834,6 +1835,18 @@ class MainActivity : AppCompatActivity() {
         b.show()
     }
 
+    /** Löschen von erzeugten Belegen nur nach Bestätigung per Fingerabdruck/Gerätesperre oder App-Passwort (Nachvollziehbarkeit, Aufbewahrungsfrist). */
+    private fun verifyDelete(then: () -> Unit) {
+        when {
+            AppLock.mode(this) != "none" -> verifyLock(then)
+            AppLock.deviceAuthAvailable(this) -> AppLock.authenticate(this, "Löschen bestätigen", "Fingerabdruck oder Gerätesperre", { then() })
+            else -> AlertDialog.Builder(this).setTitle("Löschen geschützt")
+                .setMessage("Erzeugte Rechnungen und Dateien lassen sich nur mit Passwort löschen. Lege jetzt ein App-Passwort fest.")
+                .setPositiveButton("Passwort festlegen") { _, _ -> setAppPassword { Toast.makeText(this, "Passwort gesetzt. Bitte jetzt erneut löschen.", Toast.LENGTH_LONG).show() } }
+                .setNegativeButton("Abbrechen", null).show()
+        }
+    }
+
     private fun verifyLock(then: () -> Unit) {
         if (AppLock.mode(this) == "device") AppLock.authenticate(this, "Bestätigen", "Fingerabdruck oder Gerätesperre", { then() })
         else {
@@ -1940,7 +1953,7 @@ class MainActivity : AppCompatActivity() {
                 }, lp(8))
                 cc.addView(button("Löschen") {
                     AlertDialog.Builder(this).setMessage("Datei ${f.name} wirklich aus dem Archiv und dem Sicherungsordner löschen? Aufbewahrungsfrist für Rechnungen: 8 Jahre.")
-                        .setPositiveButton("Löschen") { _, _ -> f.delete(); Backup.delete(this, f.name); archive() }
+                        .setPositiveButton("Löschen") { _, _ -> verifyDelete { f.delete(); Backup.delete(this, f.name); archive() } }
                         .setNegativeButton("Abbrechen", null).show()
                 }, lp(6))
             }
