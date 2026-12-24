@@ -380,6 +380,7 @@ class MainActivity : AppCompatActivity() {
             row.addView(button("Kunden") { customers() })
             row.addView(button("Mein Unternehmen") { company() }, lp(8))
             row.addView(button("Positionskatalog") { catalog() }, lp(8))
+            row.addView(button("Katalog-Vorlagen ansehen") { catalogOverview() }, lp(8))
             row.addView(button("Archiv und Sicherung") { archive() }, lp(8))
             row.addView(button("E-Rechnung lesen (XML oder PDF)") { try { xmlPicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
             row.addView(button("Info") { info() }, lp(8))
@@ -411,6 +412,90 @@ class MainActivity : AppCompatActivity() {
                 showCatalogSearch(list)
             }
         }.start()
+    }
+
+    /** Übersicht aller Katalog-Vorlagen von der Webseite: Suchen, antippen, Rubriken und Positionen ansehen, dann laden. */
+    private fun catalogOverview(list: List<org.json.JSONObject>? = null) {
+        current = { catalogOverview(list) }
+        backStack.clear(); backStack.add { home() }
+        show("Katalog-Vorlagen", { backStack.clear(); home() }) { col ->
+            if (list == null) {
+                col.addView(tv("Liste wird geladen …", 14f, DIM), lp(8))
+                Thread {
+                    val l = try {
+                        val a = org.json.JSONObject(fetch(KATALOG_URL + "index.json") ?: "").getJSONArray("kataloge")
+                        (0 until a.length()).map { a.getJSONObject(it) }
+                    } catch (e: Exception) { null }
+                    runOnUiThread {
+                        if (l == null || l.isEmpty()) {
+                            Toast.makeText(this, "Keine Verbindung oder keine Kataloge gefunden.", Toast.LENGTH_LONG).show()
+                            backStack.clear(); home()
+                        } else catalogOverview(l)
+                    }
+                }.start()
+                return@show
+            }
+            col.addView(tv("${list.size} Vorlagen für verschiedene Gewerbe. Tippe eine an, um die enthaltenen Rubriken und Positionen zu sehen. Ein Unternehmen nutzt einen Katalog.", 13f, DIM), lp(2))
+            val search = CatalogSearch(list.map {
+                CatalogSearch.Entry(it.optString("name"), it.optString("datei"), it.optString("beschreibung"), it.optString("stichworte"), it.optString("synonyme"))
+            })
+            val input = field(col, "Suchen (Gewerbe, Stichwort)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+            val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(results, lp(6))
+            fun fill() {
+                results.removeAllViews()
+                val q = input.text.toString().trim()
+                val shown = if (q.isEmpty()) list else {
+                    val byFile = list.associateBy { it.optString("datei") }
+                    search.search(q, 12).mapNotNull { byFile[it.entry.file] }
+                }
+                if (shown.isEmpty()) results.addView(tv("Kein passender Katalog. Versuche ein anderes Wort.", 13f, DIM), lp(6))
+                for (e in shown) {
+                    val c = card(results, 8)
+                    c.addView(tv(e.optString("name"), 16f, INK, true))
+                    c.addView(tv(e.optString("beschreibung"), 12f, DIM), lp(2))
+                    c.setOnClickListener { catalogDetail(list, e) }
+                }
+            }
+            input.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) { fill() }
+            })
+            fill()
+        }
+    }
+
+    private fun catalogDetail(list: List<org.json.JSONObject>, e: org.json.JSONObject) {
+        current = { catalogDetail(list, e) }
+        backStack.clear(); backStack.add { catalogOverview(list) }
+        show(e.optString("name"), { backStack.clear(); catalogOverview(list) }) { col ->
+            col.addView(tv(e.optString("beschreibung"), 13f, DIM), lp(2))
+            val info = tv("Wird geladen …", 14f, DIM)
+            col.addView(info, lp(10))
+            Thread {
+                val parsed = fetch(KATALOG_URL + e.optString("datei"))?.let { Store.parseCatalog(it) }
+                runOnUiThread {
+                    if (parsed == null || parsed.second.isEmpty()) { info.text = "Download fehlgeschlagen. Bitte Verbindung prüfen."; return@runOnUiThread }
+                    val groups = parsed.second.groupBy { it.cat }
+                    info.text = "${parsed.second.size} Positionen in ${groups.size} Rubriken. Tippe eine Rubrik an, um ihre Positionen zu sehen."
+                    col.addView(button("Diesen Katalog verwenden", true) {
+                        useCatalog(parsed.second, parsed.first) { backStack.clear(); catalog() }
+                    }, lp(10))
+                    for ((cat, items) in groups) {
+                        val c = card(col, 8)
+                        c.addView(tv("$cat  (${items.size})", 15f, GOLD, true))
+                        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+                        items.forEach { body.addView(tv("${it.nr}  ${it.text}", 13f, INK), lp(4)) }
+                        c.addView(body, lp(6))
+                        c.setOnClickListener { body.visibility = if (body.visibility == View.GONE) View.VISIBLE else View.GONE }
+                    }
+                    col.addView(button("Diesen Katalog verwenden", true) {
+                        useCatalog(parsed.second, parsed.first) { backStack.clear(); catalog() }
+                    }, lp(14))
+                }
+            }.start()
+        }
     }
 
     private fun loadCatalogFile(file: String) {
@@ -511,6 +596,7 @@ class MainActivity : AppCompatActivity() {
         show("Positionskatalog", { backStack.clear(); home() }) { col ->
             col.addView(tv("Vorlagen für Rechnungspositionen. Beim Schreiben einer Rechnung wählst du sie mit „＋ Aus Katalog“. Tippe auf einen Eintrag, um Preis, Einheit oder Steuersatz einzutragen.", 13f, DIM), lp(2, 8))
             col.addView(button("Katalog für mein Gewerbe herunterladen", true) { downloadCatalog() }, lp(4))
+            col.addView(button("Alle Vorlagen ansehen") { catalogOverview() }, lp(8))
             col.addView(button("Katalogdatei importieren") { try { catPicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
             col.addView(button("Katalog als Datei teilen") {
                 if (data.catalog.isEmpty()) { Toast.makeText(this, "Der Katalog ist leer.", Toast.LENGTH_SHORT).show(); return@button }
