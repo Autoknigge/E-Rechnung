@@ -1469,6 +1469,21 @@ class MainActivity : AppCompatActivity() {
                 persist(); backStack.clear()
                 if (after != null) after(np) else customers()
             }, lp(18))
+            col.addView(button("Im Telefonbuch speichern") {
+                val pc = read()
+                if (pc.name.isBlank()) { Toast.makeText(this, "Bitte einen Namen eintragen.", Toast.LENGTH_SHORT).show(); return@button }
+                val ci = Intent(android.provider.ContactsContract.Intents.Insert.ACTION).apply {
+                    type = android.provider.ContactsContract.RawContacts.CONTENT_TYPE
+                    if (pc.contact.isNotBlank()) { putExtra(android.provider.ContactsContract.Intents.Insert.NAME, pc.contact); putExtra(android.provider.ContactsContract.Intents.Insert.COMPANY, pc.name) }
+                    else putExtra(android.provider.ContactsContract.Intents.Insert.NAME, pc.name)
+                    if (pc.phone.isNotBlank()) putExtra(android.provider.ContactsContract.Intents.Insert.PHONE, pc.phone)
+                    if (pc.mobile.isNotBlank()) { putExtra(android.provider.ContactsContract.Intents.Insert.SECONDARY_PHONE, pc.mobile); putExtra(android.provider.ContactsContract.Intents.Insert.SECONDARY_PHONE_TYPE, android.provider.ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE) }
+                    if (pc.email.isNotBlank()) putExtra(android.provider.ContactsContract.Intents.Insert.EMAIL, pc.email)
+                    val addr = listOf(pc.street, listOf(pc.zip, pc.city).filter { x -> x.isNotBlank() }.joinToString(" ")).filter { x -> x.isNotBlank() }.joinToString(", ")
+                    if (addr.isNotBlank()) putExtra(android.provider.ContactsContract.Intents.Insert.POSTAL, addr)
+                }
+                try { startActivity(ci) } catch (e: Exception) { Toast.makeText(this, "Keine Kontakte-App gefunden.", Toast.LENGTH_LONG).show() }
+            }, lp(10))
             if (cu != null) col.addView(button("Löschen") {
                 AlertDialog.Builder(this).setMessage("Kunden „${cu.name}“ löschen? Bestehende Rechnungen bleiben unverändert. Du kannst ihn 30 Tage lang aus dem Papierkorb zurückholen.")
                     .setPositiveButton("Löschen") { _, _ -> Store.trashAdd(data, "customer", cu.name, Store.partyToJson(cu)); data.customers.remove(cu); persist(); backStack.clear(); customers() }
