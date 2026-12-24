@@ -1,7 +1,7 @@
 package de.autoknigge.erechnung
 
 /** Liest Kennzeichen, FIN, Erstzulassung, Hersteller und Modell aus dem erkannten Text einer Zulassungsbescheinigung Teil I (Fahrzeugschein). */
-data class VehicleData(val plate: String = "", val fin: String = "", val ez: String = "", val make: String = "")
+data class VehicleData(val plate: String = "", val fin: String = "", val ez: String = "", val make: String = "", val plates: List<String> = emptyList())
 
 object VehicleParser {
     private val FIN = Regex("""[A-HJ-NPR-Z0-9]{17}""")
@@ -10,6 +10,8 @@ object VehicleParser {
     private val MAKE_LABEL = Regex("""(?i)(?:\bD\s?[.,]?\s?1\b|\bMarke\b|\bHersteller\b)\s*[:.\-]?\s*(.*)""")
     private val MODEL_LABEL = Regex("""(?i)(?:\bD\s?[.,]?\s?3\b|Handelsbezeichnung)\s*[:.\-]?\s*(.*)""")
     private val STOP = Regex("""(?i)^(typ|variante|version|fahrzeug|amtliches|kennzeichen|tag|halter|name|anschrift|zulassung|hersteller|d\.?\s?[0-9]|e\b|[a-z]\.?\s?[0-9]\b)""")
+
+    private val CODES = setOf("A","AA","AB","AC","AE","AIC","AK","AM","AN","AP","AS","AUR","AW","AZ","B","BA","BAD","BB","BC","BI","BIR","BIT","BL","BM","BN","BO","BOR","BOT","BRA","BS","BT","BZ","C","CA","CB","CE","CHA","CLP","CO","COC","COE","CUX","CW","D","DA","DAH","DAN","DAU","DB","DD","DE","DEG","DEL","DGF","DH","DL","DLG","DN","DO","DON","DU","DÜW","E","EA","EBE","ED","EF","EI","EL","EM","EMD","EMS","EN","ER","ERB","ES","ESW","EU","F","FB","FD","FDS","FF","FG","FL","FN","FO","FR","FRG","FS","FT","FÜ","G","GAP","GE","GER","GF","GG","GI","GL","GM","GN","GOA","GP","GR","GS","GT","GÜ","GZ","H","HA","HAL","HAM","HAS","HB","HBN","HD","HDH","HE","HEF","HEI","HEL","HER","HF","HG","HH","HI","HL","HM","HN","HO","HOL","HOM","HP","HR","HRO","HS","HSK","HST","HU","HV","HVL","HX","HZ","IGB","IK","IL","IN","IZ","J","JL","K","KA","KB","KC","KE","KEH","KF","KG","KH","KI","KL","KLE","KM","KN","KO","KR","KS","KT","KU","KÜN","KW","KYF","L","LA","LAU","LB","LD","LDK","LDS","LER","LEV","LG","LI","LIF","LIP","LL","LM","LÖ","LOS","LU","LWL","M","MA","MB","MD","ME","MEI","MG","MH","MI","MIL","MK","MKK","ML","MM","MN","MOL","MOS","MQ","MR","MS","MSP","MST","MTK","MÜ","MÜR","MW","MYK","MZ","MZG","N","NB","ND","NDH","NE","NEA","NEB","NES","NEU","NF","NI","NK","NM","NMS","NOH","NOM","NR","NU","NVP","NW","NWM","OA","OAL","OB","OD","OE","OF","OG","OH","OHA","OHV","OHZ","OK","OL","OPR","OS","OSL","OVL","OZ","P","PA","PAF","PAN","PB","PCH","PE","PF","PI","PIR","PL","PLÖ","PM","PN","PR","PS","R","RA","RD","RE","REG","RG","RH","RL","RO","ROW","RP","RPL","RS","RT","RU","RV","RW","RZ","S","SB","SBK","SC","SDL","SE","SG","SH","SHA","SHG","SI","SIG","SIM","SK","SL","SLF","SLK","SLS","SM","SN","SO","SOK","SON","SP","SPN","SR","ST","STA","STD","SU","SÜW","SW","SWA","SZ","TBB","TF","TG","THL","TIR","TO","TÖL","TR","TS","TÜ","TUT","UE","UH","UL","UM","UN","V","VB","VEC","VER","VIE","VK","VR","VS","W","WAF","WAK","WB","WE","WEN","WES","WF","WHV","WI","WIL","WL","WM","WN","WND","WO","WOB","WST","WT","WTM","WUG","WUN","WÜ","WW","WZL","Y","Z","ZI","ZW")
 
     private fun clean(s: String) = s.trim().trim(':', '.', '-', ' ').replace(Regex("""\s+"""), " ")
 
@@ -49,6 +51,8 @@ object VehicleParser {
         val PL = Regex("""(?<![A-Z0-9ÄÖÜ])([A-ZÄÖÜ]{1,3}) ?([A-Z]{1,2}) ?(\d{1,4}) ?([EH])?(?![A-Z0-9ÄÖÜ])""")
         val BAD = setOf("DE", "EU", "TEIL", "TYP", "NR", "TAG", "AM", "ZU", "UND", "DER", "DIE", "DAS", "VON", "FÜR", "BEI", "MIT", "KG", "KW", "CM", "MM", "NO")
         var best = ""; var bestScore = -1
+        val cands = LinkedHashMap<String, Int>()
+        fun offer(p: String, sc: Int) { if (sc > (cands[p] ?: -1)) cands[p] = sc; if (sc > bestScore) { bestScore = sc; best = p } }
         for (i in lines.indices) {
             for (variant in 0..1) {
                 val src = if (variant == 0) norm(lines[i]) else if (i + 1 < lines.size) norm(lines[i] + " " + lines[i + 1]) else continue
@@ -65,16 +69,18 @@ object VehicleParser {
                     if (rest <= 3) score += 4 else if (rest <= 12) score += 1
                     if (m.range.first == 0) score += 1
                     if (variant == 1) score += if (m.range.first == 0 && Regex("""^[A-ZÄÖÜ]{1,3}$""").matches(norm(lines[i]))) 4 else -1
-                    if (score > bestScore) { bestScore = score; best = "$a1-$b1 $n1$e1" }
+                    if (a1 in CODES) score += 5
+                    offer("$a1-$b1 $n1$e1", score)
                 }
                 // führendes "D" (Länderkennzeichen) abtrennen: "D B XY 123"
                 if (variant == 0) Regex("""^[DA] ([A-ZÄÖÜ]{1,3}) ([A-Z]{1,2}) ?(\d{1,4}) ?([EH])?$""").find(src)?.let { m ->
                     val sc = 12 + (if (labelIdx.any { kotlin.math.abs(it - i) <= 3 }) 4 else 0)
-                    if (sc > bestScore) { bestScore = sc; best = "${m.groupValues[1]}-${m.groupValues[2]} ${m.groupValues[3]}${m.groupValues[4]}" }
+                    offer("${m.groupValues[1]}-${m.groupValues[2]} ${m.groupValues[3]}${m.groupValues[4]}", sc + (if (m.groupValues[1] in CODES) 5 else 0))
                 }
             }
         }
         val plate = best
+        val plates = cands.entries.sortedByDescending { it.value }.map { it.key }.take(6)
 
         // Hersteller und Modell
         fun after(rx: Regex): String {
@@ -89,7 +95,7 @@ object VehicleParser {
         val make = after(MAKE_LABEL); val model = after(MODEL_LABEL)
         val full = listOf(make, model).filter { it.isNotBlank() }.joinToString(" ").take(60)
 
-        return VehicleData(plate = plate, fin = fin, ez = ez, make = full)
+        return VehicleData(plate = plate, fin = fin, ez = ez, make = full, plates = plates)
     }
 
     fun count(v: VehicleData): Int = listOf(v.plate, v.fin, v.ez, v.make).count { it.isNotBlank() }

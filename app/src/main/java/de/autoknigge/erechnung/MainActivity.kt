@@ -201,7 +201,13 @@ class MainActivity : AppCompatActivity() {
                 val v = if (text.isNullOrBlank()) VehicleData() else VehicleParser.parse(text)
                 val n = VehicleParser.count(v)
                 if (n == 0) Toast.makeText(this, "Keine Fahrzeugdaten erkannt. Bitte ein schärferes Foto der Zulassungsbescheinigung Teil I versuchen oder von Hand eintragen.", Toast.LENGTH_LONG).show()
-                else { veh(v); Toast.makeText(this, "$n Angaben eingetragen. Bitte kurz prüfen.", Toast.LENGTH_LONG).show() }
+                else {
+                    veh(v); Toast.makeText(this, "$n Angaben eingetragen. Bitte kurz prüfen.", Toast.LENGTH_LONG).show()
+                    if (v.plates.size > 1) {
+                        val opts = (v.plates + "Keins davon").toTypedArray()
+                        AlertDialog.Builder(this).setTitle("Welches ist das Kennzeichen?").setItems(opts) { _, w -> if (w < v.plates.size) veh(VehicleData(plate = v.plates[w])) }.show()
+                    }
+                }
                 return@readText
             }
             if (text.isNullOrBlank()) {
