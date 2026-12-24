@@ -473,6 +473,11 @@ class MainActivity : AppCompatActivity() {
             fl.addView(tv(BuildConfig.VERSION_NAME.substringAfterLast('.').takeLast(3), 12f, GOLD, true).apply { setShadowLayer(4f, 0f, 0f, Color.BLACK) },
                 android.widget.FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = dp(10); rightMargin = dp(14) })
             col.addView(fl, lp(0, 6))
+            val catLine = if (data.catalogName.isNotBlank()) "Katalog: ${data.catalogName} (${data.catalog.size} Positionen)"
+                else if (data.catalog.isNotEmpty()) "Katalog: eigene Positionen (${data.catalog.size})" else "Kein Katalog geladen (tippen zum Wählen)"
+            col.addView(tv(catLine, 13f, if (data.catalog.isEmpty()) BAD else GOLD, true).apply {
+                gravity = Gravity.CENTER; setOnClickListener { if (data.catalog.isEmpty()) catalogOverview() else catalog() }
+            }, lp(0, 4))
             if (data.company.name.isBlank()) {
                 val c = card(col)
                 c.addView(tv("Zuerst: Dein Unternehmen eintragen (Name, Anschrift, Steuernummer, IBAN).", 14f, BAD))
