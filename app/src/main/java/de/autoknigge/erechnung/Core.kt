@@ -61,6 +61,9 @@ data class Invoice(
     val fin: String = "",
     val vehMake: String = "",
     val vehEz: String = "",
+    /** Herstellerschlüsselnummer (2.1) und Typschlüsselnummer (2.2) laut Zulassungsbescheinigung */
+    val hsn: String = "",
+    val tsn: String = "",
     val propertyAddr: String = "",
     val paid: Boolean = false,
     /** Gutschrift (Typ 381) statt Rechnung (380) */
@@ -428,7 +431,8 @@ fun vehicleLine(inv: Invoice): String? {
         inv.vehMake.trim().ifBlank { null },
         inv.plate.trim().ifBlank { null }?.let { "Kennzeichen $it" },
         inv.fin.trim().ifBlank { null }?.let { "FIN $it" },
-        inv.vehEz.trim().ifBlank { null }?.let { "EZ $it" }
+        inv.vehEz.trim().ifBlank { null }?.let { "EZ $it" },
+        listOf(inv.hsn.trim(), inv.tsn.trim()).filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { "HSN/TSN " + it.joinToString("/") }
     )
     return if (parts.isEmpty()) null else "Fahrzeug: " + parts.joinToString(", ")
 }

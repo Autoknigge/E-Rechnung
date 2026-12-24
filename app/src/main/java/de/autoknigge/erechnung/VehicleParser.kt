@@ -1,7 +1,7 @@
 package de.autoknigge.erechnung
 
 /** Liest Kennzeichen, FIN, Erstzulassung, Hersteller und Modell aus dem erkannten Text einer Zulassungsbescheinigung Teil I (Fahrzeugschein). */
-data class VehicleData(val plate: String = "", val fin: String = "", val ez: String = "", val make: String = "", val plates: List<String> = emptyList())
+data class VehicleData(val plate: String = "", val fin: String = "", val ez: String = "", val make: String = "", val plates: List<String> = emptyList(), val hsn: String = "", val tsn: String = "")
 
 object VehicleParser {
     private val FIN = Regex("""[A-HJ-NPR-Z0-9]{17}""")
@@ -28,15 +28,42 @@ object VehicleParser {
             for (i in 0 until toks.size - 1) { val t = toks[i] + toks[i + 1]; if (finOk(t)) { fin = t; break@loop } }
         }
 
-        // Erstzulassung
+        // Erstzulassung: Datum an der Beschriftung, sonst das älteste plausible Datum (die Erstzulassung ist meist das früheste)
         var ez = ""
         for (i in lines.indices) {
-            if (lines[i].contains("erstzulassung", true) || lines[i].contains("Tag der", true)) {
+            if (lines[i].contains("erstzulassung", true)) {
                 val m = DATE.find(lines[i]) ?: lines.getOrNull(i + 1)?.let { DATE.find(it) }
                 if (m != null) { ez = "${m.groupValues[1]}.${m.groupValues[2]}.${m.groupValues[3]}"; break }
             }
         }
-        if (ez.isBlank()) DATE.find(text)?.let { ez = "${it.groupValues[1]}.${it.groupValues[2]}.${it.groupValues[3]}" }
+        if (ez.isBlank()) {
+            val all = DATE.findAll(text).mapNotNull { m ->
+                val d = m.groupValues[1].toInt(); val mo = m.groupValues[2].toInt(); val y = m.groupValues[3].toInt()
+                if (d in 1..31 && mo in 1..12 && y in 1950..2100) Triple(y, mo, d) else null
+            }.toList()
+            all.minWithOrNull(compareBy({ it.first }, { it.second }, { it.third }))?.let { ez = "%02d.%02d.%04d".format(it.third, it.second, it.first) }
+        }
+
+        // HSN (Feld 2.1, 4 Stellen) und TSN (Feld 2.2, 3 Zeichen, evtl. mit Prüfziffer)
+        var hsn = ""; var tsn = ""
+        fun tokAfter(i: Int, label: Regex, tok: Regex): String {
+            val l = up[i]
+            val m = label.find(l)
+            val tail = if (m != null) l.substring(m.range.last + 1) else l
+            tok.find(tail)?.let { return it.groupValues[1] }
+            return up.getOrNull(i + 1)?.let { tok.find(it)?.groupValues?.get(1) } ?: ""
+        }
+        for (i in up.indices) {
+            if (hsn.isBlank() && (Regex("""\b2\.?1\b|HSN|HERSTELLERSCHL""").containsMatchIn(up[i]))) hsn = tokAfter(i, Regex("""(HERSTELLERSCHL\S*|HSN|\b2\.?1\b)"""), Regex("""(?<![A-Z0-9])(\d{4})(?![A-Z0-9])"""))
+            if (tsn.isBlank() && (Regex("""\b2\.?2\b|TSN|TYPSCHL""").containsMatchIn(up[i]))) tsn = tokAfter(i, Regex("""(TYPSCHL\S*|TSN|\b2\.?2\b)"""), Regex("""(?<![A-Z0-9])([A-Z0-9]{3})(?![A-Z0-9])(?: ?(\d))?""")).takeIf { t -> t.any { it.isLetter() } } ?: ""
+        }
+        if (hsn.isBlank() || tsn.isBlank()) for (l in up) {
+            if (DATE.containsMatchIn(l)) continue
+            val m = Regex("""(?<![A-Z0-9])(\d{4}) ([A-Z]{2}[A-Z0-9]|[A-Z][0-9]{2}|[0-9][A-Z]{2})(?![A-Z0-9])""").find(l) ?: continue
+            if (hsn.isBlank()) hsn = m.groupValues[1]
+            if (tsn.isBlank()) tsn = m.groupValues[2]
+            break
+        }
 
         // Kennzeichen: Feld "Amtliches Kennzeichen" (umrandetes Feld, Text steht davor/darunter/daneben).
         // Alle Kandidaten sammeln und nach Nähe zur Beschriftung bewerten.
@@ -94,11 +121,18 @@ object VehicleParser {
             }
             return ""
         }
-        val make = after(MAKE_LABEL); val model = after(MODEL_LABEL)
+        var make = after(MAKE_LABEL); var model = after(MODEL_LABEL)
+        if (make.isBlank() && fin.isNotBlank()) {
+            // Ohne lesbare Beschriftung: die Zeilen nach der FIN sind Hersteller und Typ/Handelsbezeichnung
+            val fi = up.indexOfFirst { it.replace(" ", "").contains(fin) }
+            val after = lines.drop(fi + 1).map { clean(it.replace(Regex("""^(?i)(D\s?[.,]?\s?[123]|E)\b\s*[:.\-]?"""), "")) }
+                .filter { it.count { c -> c.isLetter() } >= 2 && !STOP.containsMatchIn(it) && !it.contains("identifizierung", true) && !it.contains("schlüssel", true) }
+            if (after.isNotEmpty()) { make = after[0]; if (model.isBlank() && after.size > 1) model = after[1] }
+        }
         val full = listOf(make, model).filter { it.isNotBlank() }.joinToString(" ").take(60)
 
-        return VehicleData(plate = plate, fin = fin, ez = ez, make = full, plates = plates)
+        return VehicleData(plate = plate, fin = fin, ez = ez, make = full, plates = plates, hsn = hsn, tsn = tsn)
     }
 
-    fun count(v: VehicleData): Int = listOf(v.plate, v.fin, v.ez, v.make).count { it.isNotBlank() }
+    fun count(v: VehicleData): Int = listOf(v.plate, v.fin, v.ez, v.make, v.hsn, v.tsn).count { it.isNotBlank() }
 }

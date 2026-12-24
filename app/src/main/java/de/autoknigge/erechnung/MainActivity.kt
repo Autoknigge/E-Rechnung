@@ -110,6 +110,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Ein Unternehmen nutzt nur einen Katalog: ist schon ein anderer geladen, wird gefragt, ob er ersetzt werden soll. */
     private fun useCatalog(items: List<CatItem>, name: String, after: () -> Unit) {
+        if (Regex("(?i)kfz|autolack|karosserie|fahrzeugbau|reifen").containsMatchIn(name)) data.vehicleMode = true
         val old = data.catalogName
         if (data.catalog.isEmpty() || old == name) {
             data.catalogName = name
@@ -1141,6 +1142,10 @@ class MainActivity : AppCompatActivity() {
                 text = "Kleinunternehmer (§ 19 UStG): keine Umsatzsteuer ausweisen"; setTextColor(INK); isChecked = data.kleinunternehmer
             }
             col.addView(klein, lp(12))
+            val vehCb = CheckBox(this).apply {
+                text = "Fahrzeugdaten auf Rechnungen erfassen (Kfz, Karosserie, Lackierer: Kennzeichen, FIN, HSN/TSN)"; setTextColor(INK); isChecked = data.vehicleMode
+            }
+            col.addView(vehCb, lp(8))
             col.addView(tv("Zahlart und Skonto (Standard für neue Rechnungen)", 15f, GOLD, true), lp(16))
             val pmBtn = button("") { }
             fun pmText() { pmBtn.text = "Standard-Zahlart: " + payMethodName(data.payMethod) + "  ▾" }
@@ -1188,7 +1193,7 @@ class MainActivity : AppCompatActivity() {
                 data.company = read()
                 data.prefix = prefix.text.toString().trim().ifBlank { "RE-" }
                 data.payDays = days.text.toString().toIntOrNull() ?: 14
-                data.kleinunternehmer = klein.isChecked
+                data.kleinunternehmer = klein.isChecked; data.vehicleMode = vehCb.isChecked
                 data.skontoPct = numOf(skP).coerceIn(0.0, 100.0)
                 data.skontoDays = skD.text.toString().toIntOrNull()?.takeIf { it in 1..365 } ?: 14
                 persist(); backStack.clear(); home()
@@ -1266,23 +1271,34 @@ class MainActivity : AppCompatActivity() {
             val dueE = if (!inv.credit) dateField(dueBox, if (inv.offer) "Gültig bis" else "Zahlbar bis", inv.dueDate.ifBlank { plusDays(inv.date, if (inv.offer) 30 else data.payDays) }) else null
             val buyerRefE = field(col, "Leitweg-ID / Referenz des Kunden (optional)", inv.buyerRef.ifBlank { inv.buyer.leitweg })
             val orderE = field(col, "Bestellnummer des Kunden (optional)", inv.orderRef)
-            col.addView(tv("Fahrzeug (nur bei Arbeiten am Fahrzeug, alles optional)", 14f, GOLD, true), lp(10, 2))
-            val makeE = field(col, "Hersteller und Modell", inv.vehMake)
-            val plateE = field(col, "Kfz-Kennzeichen", inv.plate, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
-            val finE = field(col, "Fahrzeug-Identifizierungsnummer (FIN)", inv.fin, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
-            val ezE = field(col, "Erstzulassung (z. B. 03/2019)", inv.vehEz)
+            val vehBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            vehBox.addView(tv("Fahrzeug (alles optional)", 14f, GOLD, true), lp(10, 2))
+            val makeE = field(vehBox, "Hersteller und Modell", inv.vehMake)
+            val plateE = field(vehBox, "Kfz-Kennzeichen", inv.plate, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+            val finE = field(vehBox, "Fahrzeug-Identifizierungsnummer (FIN)", inv.fin, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+            val ezE = field(vehBox, "Erstzulassung (z. B. 03/2019)", inv.vehEz)
+            val hsnE = field(vehBox, "HSN, Herstellerschlüsselnummer (Feld 2.1, 4 Stellen)", inv.hsn, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+            val tsnE = field(vehBox, "TSN, Typschlüsselnummer (Feld 2.2, z. B. AUC)", inv.tsn, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             val applyVeh: (VehicleData) -> Unit = { v ->
                 if (v.make.isNotBlank()) makeE.setText(v.make)
                 if (v.plate.isNotBlank()) plateE.setText(v.plate)
                 if (v.fin.isNotBlank()) finE.setText(v.fin)
                 if (v.ez.isNotBlank()) ezE.setText(v.ez)
+                if (v.hsn.isNotBlank()) hsnE.setText(v.hsn)
+                if (v.tsn.isNotBlank()) tsnE.setText(v.tsn)
             }
-            col.addView(tv("Einfach: Zulassungsbescheinigung Teil I (Fahrzeugschein) fotografieren oder als Foto/PDF wählen. Die Daten werden direkt auf dem Handy erkannt und nicht hochgeladen.", 12f, DIM), lp(2))
-            col.addView(button("📷  Fahrzeugschein fotografieren") { scanApply = null; vehApply = applyVeh; launchCamera() }, lp(6))
-            col.addView(button("📄  Fahrzeugschein: Foto oder PDF wählen") {
+            vehBox.addView(tv("Einfach: Zulassungsbescheinigung Teil I (Fahrzeugschein) fotografieren oder als Foto/PDF wählen. Die Daten werden direkt auf dem Handy erkannt und nicht hochgeladen.", 12f, DIM), lp(2))
+            vehBox.addView(button("📷  Fahrzeugschein fotografieren") {
+                AlertDialog.Builder(this).setTitle("So gelingt das Foto")
+                    .setMessage("• Handy quer halten\n• Den Fahrzeugschein aufgeklappt hinlegen und nur das mittlere Blatt (Seite 2) so aufnehmen, dass es das Bild füllt\n• Gutes Licht, kein Schatten, möglichst nah und scharf\n• Notfalls zwei Fotos nacheinander: erst Seite 1 (Kennzeichen), dann Seite 2")
+                    .setPositiveButton("Kamera öffnen") { _, _ -> scanApply = null; vehApply = applyVeh; launchCamera() }
+                    .setNegativeButton("Abbrechen", null).show()
+            }, lp(6))
+            vehBox.addView(button("📄  Fahrzeugschein: Foto oder PDF wählen") {
                 scanApply = null; vehApply = applyVeh
                 try { scanFilePicker.launch(arrayOf("*/*")) } catch (e: Exception) {}
             }, lp(6, 6))
+            if (data.vehicleMode || inv.plate.isNotBlank() || inv.fin.isNotBlank() || inv.vehMake.isNotBlank() || inv.hsn.isNotBlank()) col.addView(vehBox, lp(0))
             val propE = field(col, "Adresse der Immobilie / des Objekts (wenn die Arbeit ein Objekt betrifft, optional)", inv.propertyAddr, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
             val klein = CheckBox(this).apply {
                 text = "Kleinunternehmer (§ 19 UStG): ohne Umsatzsteuer"; setTextColor(INK); isChecked = inv.kleinunternehmer
@@ -1327,7 +1343,7 @@ class MainActivity : AppCompatActivity() {
                     number = numberE.text.toString().trim(), refNumber = refE?.text?.toString()?.trim() ?: "",
                     date = deToIso(dateE.text.toString()), serviceDate = svcE?.let { deToIso(it.text.toString()) } ?: inv.serviceDate,
                     dueDate = dueE?.let { deToIso(it.text.toString()) } ?: inv.dueDate,
-                    buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(), plate = plateE.text.toString().trim().uppercase(), fin = finE.text.toString().replace(" ", "").trim().uppercase(), vehMake = makeE.text.toString().trim(), vehEz = ezE.text.toString().trim(), propertyAddr = propE.text.toString().trim(),
+                    buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(), plate = plateE.text.toString().trim().uppercase(), fin = finE.text.toString().replace(" ", "").trim().uppercase(), vehMake = makeE.text.toString().trim(), vehEz = ezE.text.toString().trim(), hsn = hsnE.text.toString().replace(" ", "").trim().uppercase(), tsn = tsnE.text.toString().replace(" ", "").trim().uppercase(), propertyAddr = propE.text.toString().trim(),
                     kleinunternehmer = klein.isChecked, note = noteE.text.toString().trim(), seller = data.company,
                     discountPct = numOf(discE).coerceIn(0.0, 100.0), skontoPct = sp, skontoDays = if (sp > 0.0) sd else 0,
                     sign = signCb.isChecked, payMethod = method
@@ -1649,7 +1665,7 @@ class MainActivity : AppCompatActivity() {
                 col.addView(button(if (inv.convertedTo.isBlank()) "In Rechnung umwandeln" else "Noch eine Rechnung daraus erstellen", inv.convertedTo.isBlank()) {
                     val r = newInvoice(false).copy(
                         buyer = inv.buyer, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef,
-                        orderRef = inv.orderRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct, skontoPct = inv.skontoPct, skontoDays = inv.skontoDays,
+                        orderRef = inv.orderRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, hsn = inv.hsn, tsn = inv.tsn, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct, skontoPct = inv.skontoPct, skontoDays = inv.skontoDays,
                         offerRef = inv.number, sign = inv.sign, payMethod = inv.payMethod
                     )
                     backStack.clear(); editInvoice(r, true)
@@ -1683,7 +1699,7 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("Trotzdem ändern") { _, _ -> backStack.clear(); editInvoice(inv, false) }.setNegativeButton("Abbrechen", null).show()
             }, lp(if (inv.exported && !inv.offer) 6 else 14))
             if (!inv.credit && !inv.offer) col.addView(button("Gutschrift dazu erstellen") {
-                val g = newInvoice(true).copy(buyer = inv.buyer, refNumber = inv.number, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct)
+                val g = newInvoice(true).copy(buyer = inv.buyer, refNumber = inv.number, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, hsn = inv.hsn, tsn = inv.tsn, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct)
                 backStack.clear(); editInvoice(g, true)
             }, lp(8))
             col.addView(button("Löschen") {
