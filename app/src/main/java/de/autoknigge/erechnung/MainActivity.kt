@@ -521,13 +521,15 @@ class MainActivity : AppCompatActivity() {
     private fun profileMenu() {
         val n = Profiles.count(this); val act = Profiles.active(this)
         val items = ArrayList<String>()
+        items += "✎ Angaben zu meinem Unternehmen bearbeiten"
         for (i in 0 until n) items += (if (i == act) "✓ " else "") + Profiles.name(this, i)
         if (n < Profiles.MAX) items += "＋ Weiteres Unternehmen anlegen"
         if (n > 1) items += "Zuletzt angelegtes Unternehmen entfernen …"
         AlertDialog.Builder(this).setTitle("Unternehmen")
             .setItems(items.toTypedArray()) { _, w ->
                 when {
-                    w < n -> if (w != act) switchProfile(w)
+                    w == 0 -> company()
+                    w <= n -> if (w - 1 != act) switchProfile(w - 1)
                     items[w].startsWith("＋") -> newProfile()
                     else -> removeProfile()
                 }
@@ -2011,6 +2013,11 @@ class MainActivity : AppCompatActivity() {
             }, lp(18))
             sticky(col)
             col.addView(button("Entwurf speichern und später weitermachen") { draftSaver?.invoke() }, lp(10))
+            col.addView(button("Mein Unternehmen ergänzen (z. B. USt-Nr.)") {
+                val cur = collect()
+                backStack.removeLastOrNull()
+                company { editInvoice(cur.copy(seller = data.company), isNew) }
+            }, lp(10))
         }
     }
 
