@@ -475,9 +475,9 @@ fun vehicleLine(inv: Invoice): String? {
 
 
 /** Letzter Tag des Monats, bis zu dem die HU (TÜV) gilt. Erkennt "03/2026", "3.26", "03.2026" und "15.03.2026". */
-/** Hinweis zur nächsten Hauptuntersuchung für Rechnungen (null, wenn kein HU-Termin bekannt oder bei Gutschrift/Angebot). */
+/** Hinweis zur nächsten Hauptuntersuchung für Rechnungen (null, wenn kein HU-Termin bekannt oder bei Gutschrift). */
 fun huNotice(inv: Invoice, today: java.util.Calendar = java.util.Calendar.getInstance()): String? {
-    if (inv.credit || inv.offer) return null
+    if (inv.credit) return null
     val end = huEnd(inv.huDate) ?: return null
     val months = listOf("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
     val m = "${months[end.get(java.util.Calendar.MONTH)]} ${end.get(java.util.Calendar.YEAR)}"
