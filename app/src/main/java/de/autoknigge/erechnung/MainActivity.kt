@@ -295,8 +295,10 @@ class MainActivity : AppCompatActivity() {
         adBox = FrameLayout(this).apply { setBackgroundResource(R.drawable.bg_ad) }
         root.addView(adBox, LinearLayout.LayoutParams(MATCH, dp(56)))
         setContentView(root)
-        adManager = AdManager(this, adBox, adLink, true)
-        adBox.post { adManager.start() }
+        adManager = AdManager(this, adBox, adLink)
+        applyPro()
+        Pro.onChange = { runOnUiThread { applyPro(); Toast.makeText(this, if (Pro.isPro(this)) "Vielen Dank! Die Vollversion ist freigeschaltet." else "Die Vollversion ist nicht mehr aktiv.", Toast.LENGTH_LONG).show() } }
+        Pro.connect(this)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -388,6 +390,47 @@ class MainActivity : AppCompatActivity() {
         }
     }
     override fun onDestroy() { if (::adManager.isInitialized) adManager.destroy(); super.onDestroy() }
+
+    // ---- Vollversion ----
+    private var adsOn = false
+    /** Banner nur in der kostenlosen Version; mit Vollversion verschwindet er samt Platzhalter. */
+    private fun applyPro() {
+        if (!::adManager.isInitialized) return
+        if (Pro.isPro(this)) { adManager.destroy(); adBox.visibility = View.GONE }
+        else { adBox.visibility = View.VISIBLE; if (!adsOn) { adsOn = true; adBox.post { adManager.start() } } }
+    }
+
+    /** Kostenlos: höchstens 5 Belege pro Monat. Gibt true zurück, wenn ein neuer Beleg erlaubt ist. */
+    private fun belegOk(): Boolean {
+        if (Pro.isPro(this)) return true
+        val month = today().take(7)
+        val n = data.invoices.count { it.date.startsWith(month) }
+        if (n < Pro.FREE_PER_MONTH) return true
+        paywall("In der kostenlosen Version sind ${Pro.FREE_PER_MONTH} Belege pro Monat möglich (diesen Monat: $n).")
+        return false
+    }
+
+    private fun proOk(grund: String): Boolean {
+        if (Pro.isPro(this)) return true
+        paywall(grund); return false
+    }
+
+    private fun paywall(grund: String) {
+        Pro.connect(this)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), dp(4)) }
+        box.addView(tv(grund, 14f, INK))
+        box.addView(tv("Die Vollversion bietet:\n• beliebig viele Belege\n• bis zu 3 Unternehmen\n• Zahlungserinnerungen und Mahnungen\n• keine Werbung\n\nKein Zwang: Die kostenlose Version bleibt nutzbar. Das Jahresabo kannst du jederzeit in Google Play kündigen.", 13f, DIM), lp(8))
+        lateinit var dlg: AlertDialog
+        fun buy(sub: Boolean) {
+            dlg.dismiss()
+            if (!Pro.buy(this, sub)) Toast.makeText(this, "Google Play ist gerade nicht erreichbar. Bitte später noch einmal versuchen.", Toast.LENGTH_LONG).show()
+        }
+        box.addView(button("Jahresabo: ${Pro.subPrice()}", true) { buy(true) }, lp(12))
+        box.addView(button("Einmalkauf: ${Pro.oncePrice()}") { buy(false) }, lp(8))
+        box.addView(button("Käufe wiederherstellen") { Pro.restore(this); Toast.makeText(this, "Prüfe Käufe bei Google Play …", Toast.LENGTH_SHORT).show() }, lp(8))
+        dlg = AlertDialog.Builder(this).setTitle("Vollversion").setView(ScrollView(this).apply { addView(box) }).setNegativeButton("Später", null).create()
+        dlg.show()
+    }
 
     private fun askFolder() {
         AlertDialog.Builder(this)
@@ -629,6 +672,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun newProfile() {
+        if (!proOk("Mehrere Unternehmen gehören zur Vollversion (bis zu 3).")) return
         val n = Profiles.count(this); if (n >= Profiles.MAX) return
         persist(); Profiles.setCount(this, n + 1); Profiles.setActive(this, n)
         data = Data(); Store.save(this, data); backStack.clear()
@@ -678,15 +722,16 @@ class MainActivity : AppCompatActivity() {
                 c.addView(tv("Zuerst: Dein Unternehmen eintragen (Name, Anschrift, Steuernummer, IBAN).", 14f, BAD))
                 c.addView(button("Mein Unternehmen", true) { company() }, lp(10))
             }
-            col.addView(button("＋ Neue Rechnung", true) { editInvoice(newInvoice(false), true) }, lp(10))
+            col.addView(button("＋ Neue Rechnung", true) { if (belegOk()) editInvoice(newInvoice(false), true) }, lp(10))
             col.addView(button("＋ Sofortverkauf (Quittung/Rechnung)") {
                 AlertDialog.Builder(this).setTitle("Wer kauft?")
                     .setItems(arrayOf("Privatperson: Quittung (keine Kundendaten nötig)", "Unternehmer: Rechnung (mit Name und Anschrift)")) { _, w ->
+                        if (!belegOk()) return@setItems
                         if (w == 0) editInvoice(newInvoice(false, false, true, true), true) else editInvoice(newInvoice(false, false, true), true)
                     }.show()
             }.apply { maxLines = 1; setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP) }, lp(8))
-            col.addView(button("＋ Neues Angebot") { editInvoice(newInvoice(false, true), true) }, lp(8))
-            col.addView(button("＋ Neue Gutschrift") { editInvoice(newInvoice(true), true) }, lp(8))
+            col.addView(button("＋ Neues Angebot") { if (belegOk()) editInvoice(newInvoice(false, true), true) }, lp(8))
+            col.addView(button("＋ Neue Gutschrift") { if (belegOk()) editInvoice(newInvoice(true), true) }, lp(8))
             val td = today()
             val receivable = data.invoices.filter { !it.credit && !it.offer && !it.receipt && (it.exported || it.payments.isNotEmpty()) && payState(it) < 2 }
             if (receivable.isNotEmpty()) {
@@ -768,6 +813,7 @@ class MainActivity : AppCompatActivity() {
             row.addView(button("E-Rechnung lesen (XML oder PDF)") { try { xmlPicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
             row.addView(button("Mein Unternehmen") { company() }, lp(8))
             row.addView(button("Mein Katalog") { catalog() }, lp(8))
+            row.addView(button(if (Pro.isPro(this)) "Vollversion ✓" else "Vollversion freischalten") { if (Pro.isPro(this)) info() else paywall("Mehr Belege, mehrere Unternehmen, Mahnungen, keine Werbung.") }, lp(8))
             row.addView(button("Info") { info() }, lp(8))
             col.addView(tv("Eine Idee von autoknigge.de", 13f, DIM).apply {
                 setOnClickListener { Ui.openUrl(this@MainActivity, URL_HOME) }; gravity = Gravity.CENTER
@@ -1217,6 +1263,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Zahlungserinnerung oder Mahnung zu einer überfälligen Rechnung erstellen. */
     private fun reminderDialog(inv: Invoice) {
+        if (!proOk("Zahlungserinnerungen und Mahnungen gehören zur Vollversion.")) return
         val td = today()
         val kind = inv.buyer.kind.ifBlank { data.customers.firstOrNull { it.name == inv.buyer.name && it.zip == inv.buyer.zip }?.kind ?: "" }
         val business = kind == "business"
@@ -2378,6 +2425,7 @@ class MainActivity : AppCompatActivity() {
             }
             if (inv.offer) {
                 col.addView(button(if (inv.convertedTo.isBlank()) "In Rechnung umwandeln" else "Noch eine Rechnung daraus erstellen", inv.convertedTo.isBlank()) {
+                    if (!belegOk()) return@button
                     val r = newInvoice(false).copy(
                         buyer = inv.buyer, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef,
                         orderRef = inv.orderRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, hsn = inv.hsn, tsn = inv.tsn, huDate = inv.huDate, objs = inv.objs, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct, skontoPct = inv.skontoPct, skontoDays = inv.skontoDays,
@@ -2414,6 +2462,7 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("Trotzdem ändern") { _, _ -> backStack.clear(); editInvoice(inv, false) }.setNegativeButton("Abbrechen", null).show()
             }, lp(if (inv.exported && !inv.offer) 6 else 14))
             if (!inv.credit && !inv.offer && !inv.receipt) col.addView(button("Gutschrift dazu erstellen") {
+                if (!belegOk()) return@button
                 val g = newInvoice(true).copy(buyer = inv.buyer, refNumber = inv.number, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, hsn = inv.hsn, tsn = inv.tsn, huDate = inv.huDate, objs = inv.objs, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct)
                 backStack.clear(); editInvoice(g, true)
             }, lp(8))
@@ -2820,6 +2869,9 @@ class MainActivity : AppCompatActivity() {
                     "Beide folgen der europäischen Norm EN 16931.\n\n" +
                     "Pflicht in Deutschland: Empfangen können müssen alle Unternehmen seit 1.1.2025. Ausstellen müssen Unternehmen mit über 800.000 € Vorjahresumsatz ab 1.1.2027, alle anderen inländischen B2B-Umsätze ab 1.1.2028. Kleinbetragsrechnungen bis 250 € und Kleinunternehmer sind beim Ausstellen ausgenommen.\n\n" +
                     "Das ZUGFeRD-PDF enthält die Rechnungsdaten als XML und ist im Format PDF/A-3b aufgebaut. Die App ersetzt keine Steuerberatung.", 14f, INK), lp(4))
+            col.addView(tv("Vollversion: " + Pro.status(this), 14f, GOLD, true), lp(14))
+            if (!Pro.isPro(this)) col.addView(button("Vollversion freischalten", true) { paywall("Mehr Belege, mehrere Unternehmen, Mahnungen, keine Werbung.") }, lp(8))
+            col.addView(button("Käufe wiederherstellen") { Pro.restore(this); Toast.makeText(this, "Prüfe Käufe bei Google Play …", Toast.LENGTH_SHORT).show() }, lp(8))
             (adLink.parent as? ViewGroup)?.removeView(adLink)
             col.addView(adLink, lp(14))
             col.addView(button("Datenschutz") { Ui.openUrl(this, URL_PRIVACY) }, lp(8))

@@ -10,23 +10,20 @@ import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
-import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
-import com.google.android.gms.ads.appopen.AppOpenAd
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
 
 /**
- * Einwilligungsabfrage (Google UMP) und Banner am Fuß der App.
+ * Einwilligungsabfrage (Google UMP) und Banner am Fuß der App (keine Startwerbung).
  * Der Banner-Platz ist fest reserviert, das Layout springt also nicht.
  */
 class AdManager(
     private val activity: Activity,
     private val container: FrameLayout,
-    private val adSettingsLink: View?,
-    private val withStartAd: Boolean = false
+    private val adSettingsLink: View?
 ) {
     private var started = false
     private var adsInitialized = false
@@ -78,33 +75,6 @@ class AdManager(
         adsInitialized = true
         MobileAds.initialize(activity) { }
         loadBanner()
-        if (withStartAd) loadStartAd()
-    }
-
-    /** Kurze Anzeige beim Start: nur einmal je App-Start, nur wenn sie schnell genug geladen ist. */
-    private fun loadStartAd() {
-        if (startAdHandled) return
-        startAdHandled = true
-        var timedOut = false
-        val handler = Handler(Looper.getMainLooper())
-        handler.postDelayed({ timedOut = true }, 4000)
-        AppOpenAd.load(
-            activity,
-            BuildConfig.ADMOB_OPEN_ID,
-            AdRequest.Builder().build(),
-            object : AppOpenAd.AppOpenAdLoadCallback() {
-                override fun onAdLoaded(ad: AppOpenAd) {
-                    handler.removeCallbacksAndMessages(null)
-                    if (timedOut || activity.isFinishing || activity.isDestroyed) return
-                    ad.fullScreenContentCallback = object : FullScreenContentCallback() {}
-                    ad.show(activity)
-                }
-
-                override fun onAdFailedToLoad(error: LoadAdError) {
-                    handler.removeCallbacksAndMessages(null)
-                }
-            }
-        )
     }
 
     private fun loadBanner() {
@@ -150,7 +120,4 @@ class AdManager(
         adView = null
     }
 
-    companion object {
-        private var startAdHandled = false
-    }
 }
