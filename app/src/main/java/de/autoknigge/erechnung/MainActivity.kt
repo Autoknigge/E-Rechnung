@@ -539,6 +539,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Hersteller-Feld: Vorschläge ab 2 Buchstaben, Schreibweise wird beim Verlassen korrigiert (tesla → Tesla, merßedes → Mercedes). */
+    private fun makeField(parent: LinearLayout, label: String, value: String): EditText {
+        parent.addView(tv(label, 12f, DIM), lp(8))
+        val e = android.widget.AutoCompleteTextView(this).apply {
+            setText(value); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setTextColor(INK); textSize = 16f; threshold = 2
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            background = GradientDrawable().apply { setColor(FIELD); cornerRadius = dp(8).toFloat(); setStroke(dp(1), Color.parseColor("#34503C")) }
+            setDropDownBackgroundDrawable(GradientDrawable().apply { setColor(PANEL); setStroke(dp(1), Color.parseColor("#34503C")) })
+            setAdapter(object : android.widget.ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_dropdown_item_1line, Makes.list) {
+                override fun getView(position: Int, convertView: View?, p: android.view.ViewGroup): View =
+                    (super.getView(position, convertView, p) as TextView).apply { setTextColor(INK); setBackgroundColor(PANEL) }
+            })
+            setOnFocusChangeListener { _, f -> if (!f) { val t = text.toString(); val n = Makes.fix(t); if (n != t) setText(n) } }
+        }
+        parent.addView(e, lp(2))
+        return e
+    }
+
     private fun field(parent: LinearLayout, label: String, value: String, type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES): EditText {
         parent.addView(tv(label, 12f, DIM), lp(8))
         val e = EditText(this).apply {
@@ -1681,12 +1700,12 @@ class MainActivity : AppCompatActivity() {
                 }, lp(6))
                 vbox.addView(button("＋ Fahrzeug eintragen") {
                     val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
-                    val mk = field(box, "Hersteller und Modell", ""); val pl = field(box, "Kennzeichen", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+                    val mk = makeField(box, "Hersteller und Modell", ""); val pl = field(box, "Kennzeichen", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
                     val fn = field(box, "FIN (optional)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
                     plateInput(pl); finInput(fn)
                     AlertDialog.Builder(this).setTitle("Fahrzeug eintragen").setView(ScrollView(this).apply { addView(box) })
                         .setPositiveButton("Speichern") { _, _ ->
-                            val nv = Vehicle(pl.text.toString().trim().uppercase(), fn.text.toString().replace(" ", "").trim().uppercase(), mk.text.toString().trim())
+                            val nv = Vehicle(pl.text.toString().trim().uppercase(), fn.text.toString().replace(" ", "").trim().uppercase(), Makes.fix(mk.text.toString()))
                             if (nv.plate.isNotBlank() || nv.fin.isNotBlank() || nv.make.isNotBlank()) { vl = vl + nv; drawVeh() }
                         }.setNegativeButton("Abbrechen", null).show()
                 }, lp(6))
@@ -1808,7 +1827,7 @@ class MainActivity : AppCompatActivity() {
             val vehBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             vehBox.addView(tv("Fahrzeug (alles optional)", 14f, GOLD, true), lp(10, 2))
             val ownVeh = customerOf(inv.buyer)?.vehicles.orEmpty()
-            val makeE = field(vehBox, "Hersteller und Modell", inv.vehMake)
+            val makeE = makeField(vehBox, "Hersteller und Modell", inv.vehMake)
             val plateE = field(vehBox, "Kfz-Kennzeichen", inv.plate, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             val finE = field(vehBox, "Fahrzeug-Identifizierungsnummer (FIN)", inv.fin, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             val ezE = field(vehBox, "Erstzulassung (z. B. 03/2019)", inv.vehEz)
@@ -1952,7 +1971,7 @@ class MainActivity : AppCompatActivity() {
                     number = numberE.text.toString().trim(), refNumber = refE?.text?.toString()?.trim() ?: "",
                     date = deToIso(dateE.text.toString()), serviceDate = svcE?.let { deToIso(it.text.toString()) } ?: inv.serviceDate,
                     dueDate = dueE?.let { deToIso(it.text.toString()) } ?: inv.dueDate,
-                    buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(), plate = plateE.text.toString().trim().uppercase(), fin = finE.text.toString().replace(" ", "").trim().uppercase(), vehMake = makeE.text.toString().trim(), vehEz = ezE.text.toString().trim().let { normMonthYear(it, "ez") ?: it }, huDate = huE.text.toString().trim().let { normMonthYear(it, "hu") ?: it }, hsn = hsnE.text.toString().replace(" ", "").trim().uppercase(), tsn = tsnE.text.toString().replace(" ", "").trim().uppercase(), propertyAddr = propE.text.toString().trim(),
+                    buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(), plate = plateE.text.toString().trim().uppercase(), fin = finE.text.toString().replace(" ", "").trim().uppercase(), vehMake = Makes.fix(makeE.text.toString()), vehEz = ezE.text.toString().trim().let { normMonthYear(it, "ez") ?: it }, huDate = huE.text.toString().trim().let { normMonthYear(it, "hu") ?: it }, hsn = hsnE.text.toString().replace(" ", "").trim().uppercase(), tsn = tsnE.text.toString().replace(" ", "").trim().uppercase(), propertyAddr = propE.text.toString().trim(),
                     kleinunternehmer = klein.isChecked, note = noteE.text.toString().trim(), seller = data.company,
                     discountPct = numOf(discE).coerceIn(0.0, 100.0), skontoPct = sp, skontoDays = if (sp > 0.0) sd else 0,
                     sign = signCb.isChecked, payMethod = method, objs = selObjs.toList()
