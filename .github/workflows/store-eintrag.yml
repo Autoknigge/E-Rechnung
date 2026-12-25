@@ -1,0 +1,24 @@
+name: Store-Eintrag aktualisieren
+
+# Schreibt Titel, Beschreibungen, App-Symbol, Titelbild und Screenshots aus dem Ordner store/ in die Play Console.
+# Wird nur von Hand gestartet. Benötigt das Secret PLAY_SERVICE_ACCOUNT_JSON.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  eintrag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install google-api-python-client google-auth
+      - name: Eintrag aktualisieren
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PACKAGE: de.autoknigge.erechnung
+        run: python tools/store_eintrag.py
