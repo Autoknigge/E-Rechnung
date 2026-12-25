@@ -299,6 +299,7 @@ object PdfRender {
             if (inv.payMethod != "transfer") notes += if (paidNow) "Der Betrag wurde am ${fmtDate(last)} ${payVerb(inv.payMethod)} bezahlt. Vielen Dank." else "Zahlung ${payVerb(inv.payMethod)} bei Übergabe bzw. Fertigstellung."
             else notes += "Bitte überweisen Sie den Betrag bis ${fmtDate(inv.dueDate.ifBlank { inv.date })} unter Angabe der Rechnungsnummer auf das unten genannte Konto."
         }
+        huNotice(inv)?.let { notes += it }
         for (n in notes) {
             for (part in n.split("\n")) {
                 var cur = ""

@@ -475,6 +475,16 @@ fun vehicleLine(inv: Invoice): String? {
 
 
 /** Letzter Tag des Monats, bis zu dem die HU (TÜV) gilt. Erkennt "03/2026", "3.26", "03.2026" und "15.03.2026". */
+/** Hinweis zur nächsten Hauptuntersuchung für Rechnungen (null, wenn kein HU-Termin bekannt oder bei Gutschrift/Angebot). */
+fun huNotice(inv: Invoice, today: java.util.Calendar = java.util.Calendar.getInstance()): String? {
+    if (inv.credit || inv.offer) return null
+    val end = huEnd(inv.huDate) ?: return null
+    val months = listOf("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
+    val m = "${months[end.get(java.util.Calendar.MONTH)]} ${end.get(java.util.Calendar.YEAR)}"
+    return if (end.before(today)) "Die Hauptuntersuchung (HU/TÜV) Ihres Fahrzeugs war im $m fällig. Gern kümmern wir uns darum. Melden Sie sich einfach bei uns."
+    else "Ihr Fahrzeug muss im $m zur Hauptuntersuchung (HU/TÜV). Wenn Sie möchten, schauen wir gern vorher einmal danach. Melden Sie sich dazu gern frühzeitig bei uns."
+}
+
 fun huEnd(s: String): java.util.Calendar? {
     val t = s.trim()
     val m = Regex("""^(?:\d{1,2}[./\-])?(\d{1,2})[./\- ]\s?(\d{2}|\d{4})$""").find(t) ?: return null
