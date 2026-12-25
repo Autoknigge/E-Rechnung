@@ -576,12 +576,12 @@ class MainActivity : AppCompatActivity() {
                 c.addView(button("Mein Unternehmen", true) { company() }, lp(10))
             }
             col.addView(button("＋ Neue Rechnung", true) { editInvoice(newInvoice(false), true) }, lp(10))
-            col.addView(button("＋ Sofortverkauf (Quittung oder Rechnung)") {
+            col.addView(button("＋ Sofortverkauf (Quittung/Rechnung)") {
                 AlertDialog.Builder(this).setTitle("Wer kauft?")
                     .setItems(arrayOf("Privatperson: Quittung (keine Kundendaten nötig)", "Unternehmer: Rechnung (mit Name und Anschrift)")) { _, w ->
                         if (w == 0) editInvoice(newInvoice(false, false, true, true), true) else editInvoice(newInvoice(false, false, true), true)
                     }.show()
-            }, lp(8))
+            }.apply { maxLines = 1; setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP) }, lp(8))
             col.addView(button("＋ Neues Angebot") { editInvoice(newInvoice(false, true), true) }, lp(8))
             col.addView(button("＋ Neue Gutschrift") { editInvoice(newInvoice(true), true) }, lp(8))
             val td = today()
