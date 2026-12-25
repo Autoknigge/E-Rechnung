@@ -1641,6 +1641,15 @@ class MainActivity : AppCompatActivity() {
                 if (v.hsn.isNotBlank()) hsnE.setText(v.hsn)
                 if (v.tsn.isNotBlank()) tsnE.setText(v.tsn)
                 if (v.hu.isNotBlank()) huE.setText(v.hu)
+                // Gescanntes Fahrzeug sofort beim Kunden merken (auch ein zweites, drittes …)
+                val cu0 = customerOf(inv.buyer)
+                if (cu0 != null && (v.plate.isNotBlank() || v.fin.isNotBlank())) {
+                    val nv = Vehicle(v.plate.trim(), v.fin.trim(), v.make.trim(), v.ez.trim(), v.hsn.trim(), v.tsn.trim(), v.hu.trim())
+                    if (cu0.vehicles.none { it.same(nv) }) {
+                        val ix = data.customers.indexOf(cu0)
+                        if (ix >= 0) { data.customers[ix] = cu0.copy(vehicles = cu0.vehicles + nv); persist(); Toast.makeText(this, "Fahrzeug beim Kunden gespeichert.", Toast.LENGTH_SHORT).show() }
+                    }
+                }
             }
             if (ownVeh.isNotEmpty()) vehBox.addView(button("Gespeichertes Fahrzeug des Kunden wählen (${ownVeh.size})  ▾") {
                 AlertDialog.Builder(this).setTitle("Fahrzeug wählen").setItems(ownVeh.map { it.label }.toTypedArray()) { _, w ->
