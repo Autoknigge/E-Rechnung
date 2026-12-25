@@ -12,7 +12,7 @@ class Data(
     var company: Party = Party(),
     var customers: MutableList<Party> = mutableListOf(),
     var invoices: MutableList<Invoice> = mutableListOf(),
-    var prefix: String = "RE-",
+    var prefix: String = "",
     var kleinunternehmer: Boolean = false,
     var payDays: Int = 14,
     var catalog: MutableList<CatItem> = mutableListOf(),
@@ -150,7 +150,7 @@ object Store {
         put("company", partyToJson(d.company))
         put("customers", JSONArray().apply { d.customers.forEach { put(partyToJson(it)) } })
         put("invoices", JSONArray().apply { d.invoices.forEach { put(invToJson(it)) } })
-        put("vehicleMode", d.vehicleMode); put("objTypes", JSONArray().apply { d.objTypes.forEach { put(it) } }); put("objTypesInit", d.objTypesInit); put("prefix", d.prefix); put("kleinunternehmer", d.kleinunternehmer); put("payDays", d.payDays)
+        put("vehicleMode", d.vehicleMode); put("objTypes", JSONArray().apply { d.objTypes.forEach { put(it) } }); put("objTypesInit", d.objTypesInit); put("prefix", d.prefix); put("prefixV2", true); put("kleinunternehmer", d.kleinunternehmer); put("payDays", d.payDays)
         put("catalog", catToJson(d.catalog)); put("defaultVat", d.defaultVat); put("autoCatalog", d.autoCatalog); put("catalogName", d.catalogName); put("signature", d.signature); put("skontoPct", d.skontoPct); put("skontoDays", d.skontoDays); put("payMethod", d.payMethod); put("payMethods", JSONArray().apply { d.payMethods.forEach { m -> put(m) } }); put("freeNumbers", JSONArray().apply { d.freeNumbers.forEach { put(it) } })
         if (d.expenses.length() > 0) put("expenses", d.expenses)
         if (d.trash.length() > 0) put("trash", d.trash)
@@ -225,7 +225,7 @@ object Store {
             company = partyFrom(o.optJSONObject("company") ?: JSONObject()),
             customers = (0 until cs.length()).map { partyFrom(cs.getJSONObject(it)) }.toMutableList(),
             invoices = (0 until iv.length()).map { invFrom(iv.getJSONObject(it)) }.toMutableList(),
-            prefix = o.optString("prefix", "RE-"), kleinunternehmer = o.optBoolean("kleinunternehmer"), payDays = o.optInt("payDays", 14),
+            prefix = o.optString("prefix", "").let { if (!o.optBoolean("prefixV2") && it == "RE-") "" else it }, kleinunternehmer = o.optBoolean("kleinunternehmer"), payDays = o.optInt("payDays", 14),
             catalog = catFrom(o.optJSONArray("catalog")), defaultVat = o.optDouble("defaultVat", 19.0), autoCatalog = o.optBoolean("autoCatalog", true), catalogName = o.optString("catalogName", ""),
             signature = o.optString("signature", ""), skontoPct = o.optDouble("skontoPct", 0.0), skontoDays = o.optInt("skontoDays", 14), payMethod = o.optString("payMethod", "transfer").ifBlank { "transfer" },
             payMethods = (o.optJSONArray("payMethods") ?: JSONArray()).let { a -> (0 until a.length()).map { k -> a.optString(k) } },

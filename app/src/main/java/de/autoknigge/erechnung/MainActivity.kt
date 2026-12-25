@@ -1081,7 +1081,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun nextNumber(credit: Boolean, offer: Boolean = false, receipt: Boolean = false): String {
         val t = today(); val ym = t.substring(2, 4) + t.substring(5, 7) // JJMM, z. B. 2606 für Juni 2026
-        val pre = if (receipt) "QU-" else if (offer) "AN-" else if (credit) "GS-" else if (data.prefix != "RE-") data.prefix else ""
+        val pre = if (receipt) "QU-" else if (offer) "AN-" else if (credit) "GS-" else data.prefix
         val base = "$pre$ym"
         val max = data.invoices.filter { it.credit == credit && it.offer == offer && it.receipt == receipt && it.number.startsWith(base) && it.number.removePrefix(base).let { r -> r.length >= 3 && r.all { c -> c.isDigit() } } }
             .mapNotNull { it.number.removePrefix(base).toIntOrNull() }.maxOrNull() ?: 0
@@ -1356,7 +1356,7 @@ class MainActivity : AppCompatActivity() {
                 data.company = read(); persist(); Logo.delete(this); company()
             }, lp(8))
             col.addView(tv("Rechnungsnummern", 15f, GOLD, true), lp(16))
-            val prefix = field(col, "Vorsatz der Rechnungsnummer (z. B. RE-)", data.prefix)
+            val prefix = field(col, "Vorsatz der Rechnungsnummer (leer lassen oder z. B. RE-)", data.prefix)
             val days = field(col, "Zahlungsziel in Tagen", data.payDays.toString(), InputType.TYPE_CLASS_NUMBER)
             val klein = CheckBox(this).apply {
                 text = "Kleinunternehmer (§ 19 UStG): keine Umsatzsteuer ausweisen"; setTextColor(INK); isChecked = data.kleinunternehmer
@@ -1443,7 +1443,7 @@ class MainActivity : AppCompatActivity() {
                 data.defaultVat = vatF.text.toString().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..30.0 } ?: 19.0
                 data.autoCatalog = auto.isChecked
                 data.company = read()
-                data.prefix = prefix.text.toString().trim().ifBlank { "RE-" }
+                data.prefix = prefix.text.toString().trim()
                 data.payDays = days.text.toString().toIntOrNull() ?: 14
                 data.kleinunternehmer = klein.isChecked
                 data.skontoPct = numOf(skP).coerceIn(0.0, 100.0)
