@@ -600,8 +600,7 @@ class MainActivity : AppCompatActivity() {
             col.addView(row, lp(18))
             row.addView(button("Kunden") { customers() })
             row.addView(button("Mein Unternehmen") { company() }, lp(8))
-            row.addView(button("Positionskatalog") { catalog() }, lp(8))
-            row.addView(button("Katalog-Vorlagen ansehen") { catalogOverview() }, lp(8))
+            row.addView(button("Mein Katalog") { catalog() }, lp(8))
             row.addView(button("Archiv und Sicherung") { archive() }, lp(8))
             row.addView(button("E-Rechnung lesen (XML oder PDF)") { try { xmlPicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
             row.addView(button("Info") { info() }, lp(8))
@@ -834,10 +833,10 @@ class MainActivity : AppCompatActivity() {
     private fun catalog() {
         current = { catalog() }
         backStack.clear(); backStack.add { home() }
-        show("Positionskatalog", { backStack.clear(); home() }) { col ->
+        show("Mein Katalog", { backStack.clear(); home() }) { col ->
             col.addView(tv("Vorlagen für Rechnungspositionen. Beim Schreiben einer Rechnung wählst du sie mit „＋ Aus Katalog“. Tippe auf einen Eintrag, um Preis, Einheit oder Steuersatz einzutragen.", 13f, DIM), lp(2, 8))
             col.addView(button("Katalog für mein Gewerbe herunterladen", true) { downloadCatalog() }, lp(4))
-            col.addView(button("Alle Vorlagen ansehen") { catalogOverview() }, lp(8))
+            col.addView(button("Katalog-Vorlagen ansehen und laden") { catalogOverview() }, lp(8))
             col.addView(button("Katalogdatei importieren") { try { catPicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
             col.addView(button("Katalog als Datei teilen") {
                 if (data.catalog.isEmpty()) { Toast.makeText(this, "Der Katalog ist leer.", Toast.LENGTH_SHORT).show(); return@button }
@@ -938,7 +937,7 @@ class MainActivity : AppCompatActivity() {
     /** Auswahl aus dem Katalog: erst Suchfeld mit Treffern, bei leerem Feld Gruppen. */
     private fun chooseFromCatalog(done: (Position) -> Unit) {
         if (data.catalog.isEmpty()) {
-            AlertDialog.Builder(this).setMessage("Der Katalog ist noch leer. Unter „Positionskatalog“ kannst du einen Katalog für dein Gewerbe herunterladen oder eine Katalogdatei importieren.")
+            AlertDialog.Builder(this).setMessage("Der Katalog ist noch leer. Unter „Mein Katalog“ kannst du einen Katalog für dein Gewerbe herunterladen oder eine Katalogdatei importieren.")
                 .setPositiveButton("Zum Katalog") { _, _ -> catalog() }.setNegativeButton("Schließen", null).show()
             return
         }
