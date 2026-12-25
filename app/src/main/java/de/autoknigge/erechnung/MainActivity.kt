@@ -410,9 +410,9 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(col, MATCH, WRAP)
         if (title.isNotEmpty()) {
             val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            if (back != null) bar.addView(tv("‹", 30f, GOLD, true).apply {
-                setPadding(dp(4), 0, dp(14), dp(4)); setOnClickListener { back() }
-            })
+            if (back != null) bar.addView(tv("‹", 28f, Color.parseColor("#2A1B08"), true).apply {
+                gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_tile_ocker); setPadding(0, 0, dp(3), dp(8)); setOnClickListener { back() }
+            }, LinearLayout.LayoutParams(dp(56), dp(52)).apply { rightMargin = dp(10) })
             bar.addView(tv(title, 22f, GOLD, true))
             col.addView(bar, lp(0, 8))
         }
