@@ -1061,10 +1061,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun nextNumber(credit: Boolean, offer: Boolean = false, receipt: Boolean = false): String {
-        val year = today().substring(0, 4)
-        val pre = if (receipt) "QU-" else if (offer) "AN-" else if (credit) "GS-" else data.prefix
-        val base = "$pre$year-"
-        val max = data.invoices.filter { it.credit == credit && it.offer == offer && it.receipt == receipt && it.number.startsWith(base) }
+        val t = today(); val ym = t.substring(2, 4) + t.substring(5, 7) // JJMM, z. B. 2606 für Juni 2026
+        val pre = if (receipt) "QU-" else if (offer) "AN-" else if (credit) "GS-" else if (data.prefix != "RE-") data.prefix else ""
+        val base = "$pre$ym"
+        val max = data.invoices.filter { it.credit == credit && it.offer == offer && it.receipt == receipt && it.number.startsWith(base) && it.number.removePrefix(base).let { r -> r.length >= 3 && r.all { c -> c.isDigit() } } }
             .mapNotNull { it.number.removePrefix(base).toIntOrNull() }.maxOrNull() ?: 0
         val used = data.invoices.map { it.number }.toHashSet()
         val free = data.freeNumbers.filter { it.startsWith(base) && it !in used && it.removePrefix(base).toIntOrNull() != null && it.removePrefix(base).toInt() < max }
@@ -1163,8 +1163,8 @@ class MainActivity : AppCompatActivity() {
                         level, td, plusDays(td, days), rate, fee)
                     val i = data.invoices.indexOfFirst { it.id == inv.id }
                     if (i >= 0) { data.invoices[i] = inv.copy(reminders = inv.reminders + "$td|$level|${plusDays(td, days)}"); persist() }
-                    val label = reminderName(level).lowercase().replace(" ", "_")
-                    shareFile("${safe(inv.number)}_${label}_$td.pdf", "application/pdf", pdf, reminderName(level) + " zu Rechnung " + inv.number)
+                    val label = listOf("", "ZahlErinn", "Mahn1", "Mahn2")[level.coerceIn(1, 3)]
+                    shareFile("${safe(inv.number)}_${label}_${nameKey(inv.buyer.name).ifBlank { "Kunde" }}_$td.pdf", "application/pdf", pdf, reminderName(level) + " zu Rechnung " + inv.number)
                     if (i >= 0) viewInvoice(data.invoices[i])
                 } catch (e: Exception) {
                     Toast.makeText(this, "Fehler beim Erzeugen: ${e.message}", Toast.LENGTH_LONG).show()
@@ -2310,6 +2310,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Bis zu 6 Buchstaben des (Nach-)Namens für Dateinamen; Rechtsformen werden übersprungen. */
+    private fun nameKey(name: String): String {
+        val w = name.split(Regex("""\s+""")).map { x -> x.filter { it.isLetter() } }
+            .filter { it.isNotEmpty() && !Regex("(?i)^(gmbh|ug|kg|ag|ohg|gbr|ek|eg|co|mbh|und|e|v)$").matches(it) }
+        return (w.lastOrNull() ?: "").take(6)
+    }
     private fun safe(s: String) = s.replace(Regex("[^A-Za-z0-9_.-]"), "_")
 
     private fun export(inv: Invoice, profile: Profile?) {
@@ -2328,9 +2334,9 @@ class MainActivity : AppCompatActivity() {
                     val icc = resources.openRawResource(R.raw.srgb).use { it.readBytes() }
                     val emb = PdfEmbed.embed(pdf, xml, icc, docName(inv) + " " + inv.number)
                     if (emb == null) { Toast.makeText(this, "Das ZUGFeRD-PDF konnte nicht erzeugt werden. Bitte XRechnung (XML) nutzen.", Toast.LENGTH_LONG).show(); return }
-                    name = "${safe(inv.number)}_zugferd.pdf"; mime = "application/pdf"; bytes = emb
+                    name = "${safe(inv.number)}${nameKey(inv.buyer.name).let { if (it.isBlank()) "" else "_$it" }}_zugferd.pdf"; mime = "application/pdf"; bytes = emb
                 }
-                null -> { name = "${safe(inv.number)}.pdf"; mime = "application/pdf"; bytes = pdf }
+                null -> { name = "${safe(inv.number)}${nameKey(inv.buyer.name).let { if (it.isBlank()) "" else "_$it" }}.pdf"; mime = "application/pdf"; bytes = pdf }
             }
             File(Store.archiveDir(this), name).writeBytes(bytes)
             data.invoices.indexOfFirst { it.id == inv.id }.let { i -> if (i >= 0 && !data.invoices[i].exported) { data.invoices[i] = data.invoices[i].copy(exported = true); persist() } }
