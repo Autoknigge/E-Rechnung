@@ -125,8 +125,8 @@ object LetterParser {
         return if (st.length in 4..45) st else null
     }
 
-    /** Telefonnummern ohne Klammern und Schrägstriche, dafür Leerzeichen. */
-    fun phoneClean(s: String): String = s.replace(Regex("""[()/]"""), " ").replace(Regex("""\s+"""), " ").trim()
+    /** Telefonnummern ohne Klammern, Schrägstriche und Bindestriche, dafür Leerzeichen. */
+    fun phoneClean(s: String): String = s.replace(Regex("""[()/\-–]"""), " ").replace(Regex("""\s+"""), " ").trim()
 
     fun parse(raw: String): Party {
         val lines = raw.lines().map { cleanLine(it) }.filter { it.isNotBlank() }

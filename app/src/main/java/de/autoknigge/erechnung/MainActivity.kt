@@ -1489,6 +1489,33 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var prefillCustomer: Party? = null
+
+    /** Führt zwei Kundeneinträge zusammen: a hat Vorrang, Lücken werden aus o gefüllt, Fahrzeuge und Zusatzangaben kommen dazu. */
+    private fun mergeParties(a: Party, o: Party): Party {
+        fun pick(x: String, y: String) = if (x.isNotBlank()) x else y
+        val veh = a.vehicles.toMutableList().also { l -> o.vehicles.forEach { v -> if (l.none { it.same(v) }) l.add(v) } }
+        val ob = a.objs.toMutableList().also { l -> o.objs.forEach { v -> if (l.none { it.id == v.id }) l.add(v) } }
+        return a.copy(contact = pick(a.contact, o.contact), street = pick(a.street, o.street), zip = pick(a.zip, o.zip), city = pick(a.city, o.city),
+            vatId = pick(a.vatId, o.vatId), taxNo = pick(a.taxNo, o.taxNo), email = pick(a.email, o.email), phone = pick(a.phone, o.phone), mobile = pick(a.mobile, o.mobile),
+            iban = pick(a.iban, o.iban), bic = pick(a.bic, o.bic), bank = pick(a.bank, o.bank), leitweg = pick(a.leitweg, o.leitweg), kind = pick(a.kind, o.kind),
+            discountPct = if (a.discountPct > 0.0) a.discountPct else o.discountPct, hourlyRate = if (a.hourlyRate > 0.0) a.hourlyRate else o.hourlyRate,
+            vehicles = veh, objs = ob)
+    }
+
+    /** Gibt es schon einen ähnlichen Kunden (gleicher oder fast gleicher Name, gleiche E-Mail oder Telefonnummer)? */
+    private fun similarCustomer(np: Party): Party? {
+        fun norm(x: String) = x.lowercase().filter { it.isLetterOrDigit() }
+        fun tok(x: String) = x.lowercase().split(Regex("[^a-zäöüß0-9]+")).filter { it.length >= 3 }.toSet()
+        fun dig(x: String) = x.filter { it.isDigit() }.takeLast(9)
+        val nn = norm(np.name); val nt = tok(np.name)
+        return data.customers.firstOrNull { c ->
+            val cn = norm(c.name); val ct = tok(c.name)
+            (nn.isNotBlank() && (nn == cn || (minOf(nn.length, cn.length) >= 6 && (nn.contains(cn) || cn.contains(nn))))) ||
+                (nt.size >= 2 && ct.size >= 2 && (nt.containsAll(ct) || ct.containsAll(nt))) ||
+                (np.email.isNotBlank() && np.email.equals(c.email, true)) ||
+                listOf(np.phone, np.mobile).any { p -> dig(p).length >= 7 && listOf(c.phone, c.mobile).any { dig(it) == dig(p) } }
+        }
+    }
     private var dupAsked = false
 
     private fun sameName(a: String, b: String): Boolean {
@@ -1600,9 +1627,19 @@ class MainActivity : AppCompatActivity() {
             col.addView(button("Speichern", true) {
                 val np = read().copy(vehicles = vl, objs = ol)
                 if (np.name.isBlank()) { Toast.makeText(this, "Bitte einen Namen eintragen.", Toast.LENGTH_SHORT).show(); return@button }
-                if (cu != null) { val i = data.customers.indexOf(cu); if (i >= 0) data.customers[i] = np } else data.customers.add(np)
-                persist(); backStack.clear()
-                if (after != null) after(np) else customers()
+                fun finish(saved: Party) { persist(); backStack.clear(); if (after != null) after(saved) else customers() }
+                if (cu != null) { val i = data.customers.indexOf(cu); if (i >= 0) data.customers[i] = np; finish(np); return@button }
+                val dup = similarCustomer(np)
+                if (dup == null) { data.customers.add(np); finish(np); return@button }
+                AlertDialog.Builder(this).setTitle("Kunde schon vorhanden?")
+                    .setMessage("Ist das derselbe Kunde wie „${dup.name}“${if (dup.city.isNotBlank()) " (${dup.zip} ${dup.city})" else ""}?\n\nBei „Ja“ werden die neuen Angaben dort ergänzt (vorhandene Angaben bleiben, Lücken werden gefüllt, Fahrzeuge kommen dazu).")
+                    .setPositiveButton("Ja, ergänzen") { _, _ ->
+                        val merged = mergeParties(dup, np)
+                        val ix = data.customers.indexOf(dup); if (ix >= 0) data.customers[ix] = merged else data.customers.add(merged)
+                        finish(merged)
+                    }
+                    .setNegativeButton("Nein, neuer Kunde") { _, _ -> data.customers.add(np); finish(np) }
+                    .setNeutralButton("Abbrechen", null).show()
             }, lp(18))
             col.addView(button("Im Telefonbuch speichern") {
                 val pc = read()
@@ -1627,15 +1664,7 @@ class MainActivity : AppCompatActivity() {
                         AlertDialog.Builder(this).setTitle("Zusammenlegen?")
                             .setMessage("„${o.name}“ wird in „${cu.name}“ übernommen: fehlende Angaben, Fahrzeuge und Zusatzangaben kommen dazu. „${o.name}“ verschwindet danach aus der Kundenliste (30 Tage im Papierkorb). Schon erstellte Rechnungen bleiben unverändert.")
                             .setPositiveButton("Zusammenlegen") { _, _ ->
-                                val a = read().copy(vehicles = vl, objs = ol)
-                                fun pick(x: String, y: String) = if (x.isNotBlank()) x else y
-                                val veh = a.vehicles.toMutableList().also { l -> o.vehicles.forEach { v -> if (l.none { it.same(v) }) l.add(v) } }
-                                val ob = a.objs.toMutableList().also { l -> o.objs.forEach { v -> if (l.none { it.id == v.id }) l.add(v) } }
-                                val m = a.copy(contact = pick(a.contact, o.contact), street = pick(a.street, o.street), zip = pick(a.zip, o.zip), city = pick(a.city, o.city),
-                                    vatId = pick(a.vatId, o.vatId), taxNo = pick(a.taxNo, o.taxNo), email = pick(a.email, o.email), phone = pick(a.phone, o.phone), mobile = pick(a.mobile, o.mobile),
-                                    iban = pick(a.iban, o.iban), bic = pick(a.bic, o.bic), bank = pick(a.bank, o.bank), leitweg = pick(a.leitweg, o.leitweg), kind = pick(a.kind, o.kind),
-                                    discountPct = if (a.discountPct > 0.0) a.discountPct else o.discountPct, hourlyRate = if (a.hourlyRate > 0.0) a.hourlyRate else o.hourlyRate,
-                                    vehicles = veh, objs = ob)
+                                val m = mergeParties(read().copy(vehicles = vl, objs = ol), o)
                                 Store.trashAdd(data, "customer", o.name + " (zusammengelegt)", Store.partyToJson(o))
                                 data.customers.remove(o)
                                 val i = data.customers.indexOf(cu); if (i >= 0) data.customers[i] = m else data.customers.add(m)
