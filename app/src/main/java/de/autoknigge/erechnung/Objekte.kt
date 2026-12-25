@@ -1,7 +1,8 @@
 package de.autoknigge.erechnung
 
 /** Ein Feld in der Maske eines Bezugsobjekts (z. B. Name des Pferdes). */
-class ObjField(val key: String, val label: String, val caps: Boolean = false)
+/** intern = nur in der Maske sichtbar, nicht auf Rechnung/PDF (z. B. Angehörige, Religion). */
+class ObjField(val key: String, val label: String, val caps: Boolean = false, val intern: Boolean = false)
 
 /** Art eines Bezugsobjekts: was die Rechnung betrifft (Immobilie, Haustier, Pferd, Anlage …). */
 class ObjType(val id: String, val label: String, val plural: String, val fields: List<ObjField>)
@@ -43,7 +44,35 @@ object Objekte {
             ObjField("vnr", "Versichertennummer o. Ä."), ObjField("hin", "Hinweis"))),
         ObjType("veranstaltung", "Veranstaltung / Anlass", "Veranstaltungen und Anlässe", listOf(
             ObjField("bez", "Anlass (z. B. Hochzeit, Firmenfeier)"), ObjField("datum", "Datum (TT.MM.JJJJ)"), ObjField("ort", "Ort / Location"),
-            ObjField("anz", "Personenzahl"), ObjField("hin", "Hinweis")))
+            ObjField("anz", "Personenzahl"), ObjField("hin", "Hinweis"))),
+        ObjType("trauerfall", "Trauerfall / Bestattung", "Trauerfälle und Bestattungen", listOf(
+            ObjField("name", "Name der verstorbenen Person"),
+            ObjField("geb", "Geburtsdatum (TT.MM.JJJJ)", intern = true),
+            ObjField("sterbe", "Sterbedatum (TT.MM.JJJJ)"),
+            ObjField("sterbeort", "Sterbeort", intern = true),
+            ObjField("anschr", "Letzte Anschrift", intern = true),
+            ObjField("rel", "Religion / Konfession", intern = true),
+            ObjField("art", "Art der Bestattung (Erd-, Feuer-, See-, Naturbestattung)", intern = true),
+            ObjField("a1", "Angehörige/r 1: Name und Verhältnis", intern = true),
+            ObjField("a1t", "Angehörige/r 1: Telefon", intern = true),
+            ObjField("a1z", "Angehörige/r 1: erreichbar (Tage, Zeiten)", intern = true),
+            ObjField("a2", "Angehörige/r 2: Name und Verhältnis", intern = true),
+            ObjField("a2t", "Angehörige/r 2: Telefon", intern = true),
+            ObjField("a2z", "Angehörige/r 2: erreichbar (Tage, Zeiten)", intern = true),
+            ObjField("a3", "Angehörige/r 3: Name und Verhältnis", intern = true),
+            ObjField("a3t", "Angehörige/r 3: Telefon", intern = true),
+            ObjField("a3z", "Angehörige/r 3: erreichbar (Tage, Zeiten)", intern = true),
+            ObjField("aufb", "Aufbahrung: Ort und Zeit", intern = true),
+            ObjField("tfdat", "Trauerfeier: Datum und Uhrzeit"),
+            ObjField("tfort", "Trauerfeier: Kapelle / Ort", intern = true),
+            ObjField("redner", "Trauerfeier: Redner / Pfarrer", intern = true),
+            ObjField("musik", "Trauerfeier: Musik / Lieder", intern = true),
+            ObjField("blumen", "Blumen / Schmuck", intern = true),
+            ObjField("anzeige", "Traueranzeige / Trauerkarten", intern = true),
+            ObjField("bdat", "Beisetzung: Datum und Uhrzeit"),
+            ObjField("fried", "Friedhof", intern = true),
+            ObjField("grab", "Grabstelle / Grabart (z. B. Wahlgrab, Urnengrab)", intern = true),
+            ObjField("hin", "Wünsche der Familie / Hinweise", intern = true)))
     )
 
     fun type(id: String): ObjType? = types.firstOrNull { it.id == id }
@@ -59,7 +88,7 @@ object Objekte {
     /** Zeile für Rechnung und PDF: "Pferd: Name Blitz, Geburtsdatum …, Lebensnummer …". */
     fun line(o: Obj): String {
         val t = type(o.type) ?: return ""
-        val parts = t.fields.mapNotNull { fd ->
+        val parts = t.fields.filter { !it.intern }.mapNotNull { fd ->
             val v = o.f[fd.key]?.trim().orEmpty()
             if (v.isEmpty()) null else if (fd.key == "name" || fd.key == "bez") v else fd.label.substringBefore(" (").substringBefore(":") + " " + v
         }
