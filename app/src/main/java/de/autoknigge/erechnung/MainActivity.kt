@@ -1489,6 +1489,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var prefillCustomer: Party? = null
+    private var dupAsked = false
 
     private fun sameName(a: String, b: String): Boolean {
         fun tok(x: String) = x.lowercase().split(Regex("[^a-zäöüß0-9]+")).filter { it.length >= 3 }.toSet()
@@ -1529,12 +1530,28 @@ class MainActivity : AppCompatActivity() {
                     row.addView(tv("✕", 20f, BAD, true).apply { setPadding(dp(14), dp(6), dp(6), dp(6)); setOnClickListener { vl = vl.filterIndexed { x, _ -> x != k }; drawVeh() } })
                     vbox.addView(row, lp(6))
                 }
-                val applyCv: (VehicleData) -> Unit = { v ->
+                val applyCv: (VehicleData) -> Unit = applyCv@{ v ->
                     if (v.plate.isNotBlank() || v.fin.isNotBlank() || v.make.isNotBlank()) {
                         val nv = Vehicle(v.plate, v.fin, v.make, v.ez, v.hsn, v.tsn, v.hu)
                         val k = vl.indexOfFirst { it.same(nv) }
                         val curName = read().name
                         val h = v.holder
+                        val dup = if (cu == null && curName.isBlank() && h != null) data.customers.firstOrNull { c -> (h.name.isNotBlank() && sameName(h.name, c.name) && (h.zip.isBlank() || c.zip.isBlank() || h.zip == c.zip)) || c.vehicles.any { it.same(nv) } } else null
+                        if (dup != null) {
+                            dupAsked = true
+                            AlertDialog.Builder(this).setTitle("Kunde gibt es schon")
+                                .setMessage("„${dup.name}“ (${dup.zip} ${dup.city}) ist schon als Kunde angelegt. Soll das Fahrzeug (${nv.label}) dort eingetragen werden?")
+                                .setPositiveButton("Bei „${dup.name.take(24)}“ eintragen") { _, _ ->
+                                    val ix = data.customers.indexOf(dup)
+                                    val list = dup.vehicles.toMutableList(); val kk = list.indexOfFirst { it.same(nv) }
+                                    if (kk >= 0) list[kk] = nv.copy(hu = nv.hu.ifBlank { list[kk].hu }) else list.add(nv)
+                                    if (ix >= 0) { data.customers[ix] = dup.copy(vehicles = list); persist() }
+                                    backStack.clear(); editCustomer(data.customers[ix], after)
+                                }
+                                .setNegativeButton("Neuer Kunde") { _, _ -> vl = vl + nv; drawVeh(); h?.let { hh -> fillForm?.invoke(hh) } }
+                                .setNeutralButton("Abbrechen", null).show()
+                            return@applyCv
+                        }
                         val differs = h != null && h.name.isNotBlank() && curName.isNotBlank() && !sameName(h.name, curName)
                         if (k < 0 && !differs) { vl = vl + nv; drawVeh() }
                         else askVehicleTarget(nv, if (k >= 0) vl[k].label else null, h, curName, differs,
@@ -1544,10 +1561,10 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 vbox.addView(button("📷  Fahrzeugschein fotografieren (Fahrzeug und Halter)") {
-                    scanApply = null; vehApply = applyCv; holderCb = { h -> if (read().name.isBlank()) fillForm?.invoke(h) }; launchCamera()
+                    scanApply = null; vehApply = applyCv; dupAsked = false; holderCb = { h -> if (!dupAsked && read().name.isBlank()) fillForm?.invoke(h) }; launchCamera()
                 }, lp(6))
                 vbox.addView(button("📄  Fahrzeugschein: Foto oder PDF wählen") {
-                    scanApply = null; vehApply = applyCv; holderCb = { h -> if (read().name.isBlank()) fillForm?.invoke(h) }
+                    scanApply = null; vehApply = applyCv; dupAsked = false; holderCb = { h -> if (!dupAsked && read().name.isBlank()) fillForm?.invoke(h) }
                     try { scanFilePicker.launch(arrayOf("*/*")) } catch (e: Exception) {}
                 }, lp(6))
                 vbox.addView(button("＋ Fahrzeug eintragen") {
@@ -1601,6 +1618,30 @@ class MainActivity : AppCompatActivity() {
                     if (addr.isNotBlank()) putExtra(android.provider.ContactsContract.Intents.Insert.POSTAL, addr)
                 }
                 try { startActivity(ci) } catch (e: Exception) { Toast.makeText(this, "Keine Kontakte-App gefunden.", Toast.LENGTH_LONG).show() }
+            }, lp(10))
+            if (cu != null && data.customers.size > 1) col.addView(button("Mit einem anderen Kunden zusammenlegen") {
+                val others = data.customers.filter { it !== cu }.sortedBy { it.name.lowercase() }
+                AlertDialog.Builder(this).setTitle("Welcher Kunde soll hier hinein?")
+                    .setItems(others.map { it.name + (if (it.city.isNotBlank()) " · " + it.city else "") }.toTypedArray()) { _, w ->
+                        val o = others[w]
+                        AlertDialog.Builder(this).setTitle("Zusammenlegen?")
+                            .setMessage("„${o.name}“ wird in „${cu.name}“ übernommen: fehlende Angaben, Fahrzeuge und Zusatzangaben kommen dazu. „${o.name}“ verschwindet danach aus der Kundenliste (30 Tage im Papierkorb). Schon erstellte Rechnungen bleiben unverändert.")
+                            .setPositiveButton("Zusammenlegen") { _, _ ->
+                                val a = read().copy(vehicles = vl, objs = ol)
+                                fun pick(x: String, y: String) = if (x.isNotBlank()) x else y
+                                val veh = a.vehicles.toMutableList().also { l -> o.vehicles.forEach { v -> if (l.none { it.same(v) }) l.add(v) } }
+                                val ob = a.objs.toMutableList().also { l -> o.objs.forEach { v -> if (l.none { it.id == v.id }) l.add(v) } }
+                                val m = a.copy(contact = pick(a.contact, o.contact), street = pick(a.street, o.street), zip = pick(a.zip, o.zip), city = pick(a.city, o.city),
+                                    vatId = pick(a.vatId, o.vatId), taxNo = pick(a.taxNo, o.taxNo), email = pick(a.email, o.email), phone = pick(a.phone, o.phone), mobile = pick(a.mobile, o.mobile),
+                                    iban = pick(a.iban, o.iban), bic = pick(a.bic, o.bic), bank = pick(a.bank, o.bank), leitweg = pick(a.leitweg, o.leitweg), kind = pick(a.kind, o.kind),
+                                    discountPct = if (a.discountPct > 0.0) a.discountPct else o.discountPct, hourlyRate = if (a.hourlyRate > 0.0) a.hourlyRate else o.hourlyRate,
+                                    vehicles = veh, objs = ob)
+                                Store.trashAdd(data, "customer", o.name + " (zusammengelegt)", Store.partyToJson(o))
+                                data.customers.remove(o)
+                                val i = data.customers.indexOf(cu); if (i >= 0) data.customers[i] = m else data.customers.add(m)
+                                persist(); backStack.clear(); Toast.makeText(this, "Zusammengelegt.", Toast.LENGTH_SHORT).show(); customers()
+                            }.setNegativeButton("Abbrechen", null).show()
+                    }.setNegativeButton("Abbrechen", null).show()
             }, lp(10))
             if (cu != null) col.addView(button("Löschen") {
                 AlertDialog.Builder(this).setMessage("Kunden „${cu.name}“ löschen? Bestehende Rechnungen bleiben unverändert. Du kannst ihn 30 Tage lang aus dem Papierkorb zurückholen.")
