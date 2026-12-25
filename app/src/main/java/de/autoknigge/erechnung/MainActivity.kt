@@ -419,7 +419,7 @@ class MainActivity : AppCompatActivity() {
         Pro.connect(this)
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), dp(4)) }
         box.addView(tv(grund, 14f, INK))
-        box.addView(tv("Die Vollversion bietet:\n• beliebig viele Belege\n• bis zu 3 Unternehmen\n• Zahlungserinnerungen und Mahnungen\n• keine Werbung\n\nKein Zwang: Die kostenlose Version bleibt nutzbar. Das Jahresabo kannst du jederzeit in Google Play kündigen.", 13f, DIM), lp(8))
+        box.addView(tv("Die Vollversion bietet:\n• beliebig viele Belege\n• bis zu 3 Unternehmen\n• Zahlungserinnerungen und Mahnungen\n• keine Werbung\n• Zugang zur Web-Version am Computer\n\nEinmalkauf: Wir garantieren Updates und Verfügbarkeit für mindestens 3 Jahre ab Kauf, der Web-Zugang gilt 3 Jahre.\n\nKein Zwang: Die kostenlose Version bleibt nutzbar. Das Jahresabo kannst du jederzeit in Google Play kündigen.", 13f, DIM), lp(8))
         lateinit var dlg: AlertDialog
         fun buy(sub: Boolean) {
             dlg.dismiss()

@@ -43,7 +43,7 @@ DATENSCHUTZ
 Alle Daten bleiben auf deinem Handy und in dem Ordner, den du selbst wählst. Es gibt kein Konto und keinen Server. Auch das Einlesen von Briefbögen per Foto geschieht nur auf dem Handy: Die Texterkennung ist in der App enthalten, das Bild wird nicht hochgeladen. Die kostenlose Version zeigt einen Werbebanner (Google AdMob), dafür fragt sie in der EU vorher um deine Einwilligung. Die Vollversion ist werbefrei.
 
 KOSTENLOS UND VOLLVERSION
-Kostenlos kannst du die App in Ruhe testen: bis zu 5 Belege pro Monat, ein Unternehmen, mit Werbebanner. Die Vollversion gibt es als Jahresabo (59 € pro Jahr, jederzeit in Google Play kündbar) oder einmalig (149 €). Sie enthält beliebig viele Belege, bis zu 3 Unternehmen, Zahlungserinnerungen und Mahnungen, keine Werbung und den Web-Zugang. Der Kauf läuft über Google Play.
+Kostenlos kannst du die App in Ruhe testen: bis zu 5 Belege pro Monat, ein Unternehmen, mit Werbebanner. Die Vollversion gibt es als Jahresabo (59 € pro Jahr, jederzeit in Google Play kündbar) oder einmalig (149 €, mindestens 3 Jahre Updates und Verfügbarkeit ab Kauf garantiert, der Web-Zugang gilt 3 Jahre). Sie enthält beliebig viele Belege, bis zu 3 Unternehmen, Zahlungserinnerungen und Mahnungen, keine Werbung und den Web-Zugang. Der Kauf läuft über Google Play.
 
 WEB-VERSION AM COMPUTER (Zusatznutzen der Vollversion)
 Mit der Vollversion bekommst du auf Wunsch einen Zugangscode für die Web-Version im Browser (Chrome oder Edge am Computer). Mit dem kostenlosen Programm Syncthing gleichst du den Sicherungsordner zwischen Handy und Computer ab, dann hast du überall dieselben Rechnungen und Kunden. Anleitung: autoknigge.de/e-rechnung/web-anleitung.html
