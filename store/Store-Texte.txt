@@ -29,25 +29,24 @@ DAS KANN DIE APP
 • Mahnwesen in drei Stufen (Zahlungserinnerung, Mahnung, letzte Mahnung) mit Fristen und Erinnerung bei fälligen Mahnungen
 • Sofortverkauf ohne Kundenangabe (bar, EC-/Kreditkarte, Google Pay, Apple Pay, PayPal, Sofortüberweisung; Kleinbetragsrechnung bis 250 €), sofort als bezahlt gebucht
 • Zahlungseingänge erfassen (ganz oder teilweise), offene und überfällige Rechnungen im Blick
-• Rabatt und Skonto auf Angebot und Rechnung, auch in der E-Rechnung (XRechnung, ZUGFeRD)
 • Unterschrift mit dem Finger zeichnen, auch der Kunde kann ein Angebot direkt auf dem Handy annehmen
 • Verschlüsselte Sicherung aller Daten in einer Datei (Passwort), tägliche Erinnerung zum Senden, Wiederherstellen jederzeit
 • App-Sperre mit Fingerabdruck, Gerätesperre oder eigenem Passwort
-• Zahlungserinnerung und Mahnung mit Verzugszinsen auf Knopfdruck
 • Katalogsuche: Gewerbe, Abkürzung oder Stichwort eintippen (auch mit Tippfehlern), und die App schlägt dir bis zu fünf passende Kataloge vor
 • GiroCode (QR-Code) am Seitenende: Der Kunde scannt ihn mit seiner Banking-App, und die Überweisung ist ausgefüllt
 • Positionskatalog mit Artikelnummern: Nummer oder die ersten Buchstaben eintippen, und die Position erscheint mit Einheit, Preis und Steuersatz
 • Kataloge für verschiedene Gewerbe zum Herunterladen, zum Beispiel für die Autowerkstatt. Du kannst alles ändern, eigene Preise eintragen und den Katalog als Datei sichern oder weitergeben
-• Neue Positionen werden automatisch im Katalog gemerkt
 • Eingehende E-Rechnungen (XML oder ZUGFeRD-PDF) lesbar anzeigen
-• Archiv: Jede erzeugte Datei bleibt unverändert gespeichert
 • Sicherungsordner deiner Wahl: Rechnungen, Kunden, Katalog und Logo bleiben auch nach einer Neuinstallation erhalten
 
 DATENSCHUTZ
 Alle Daten bleiben auf deinem Handy und in dem Ordner, den du selbst wählst. Es gibt kein Konto und keinen Server. Auch das Einlesen von Briefbögen per Foto geschieht nur auf dem Handy: Die Texterkennung ist in der App enthalten, das Bild wird nicht hochgeladen. Die kostenlose Version zeigt einen Werbebanner (Google AdMob), dafür fragt sie in der EU vorher um deine Einwilligung. Die Vollversion ist werbefrei.
 
 KOSTENLOS UND VOLLVERSION
-Kostenlos kannst du die App in Ruhe testen: bis zu 5 Belege pro Monat, ein Unternehmen, mit Werbebanner. Die Vollversion gibt es als Jahresabo (59 € pro Jahr, jederzeit in Google Play kündbar) oder einmalig (149 €). Sie enthält beliebig viele Belege, bis zu 3 Unternehmen mit getrennten Kunden und Katalogen, Zahlungserinnerungen und Mahnungen und keine Werbung. Der Kauf läuft über Google Play.
+Kostenlos kannst du die App in Ruhe testen: bis zu 5 Belege pro Monat, ein Unternehmen, mit Werbebanner. Die Vollversion gibt es als Jahresabo (59 € pro Jahr, jederzeit in Google Play kündbar) oder einmalig (149 €). Sie enthält beliebig viele Belege, bis zu 3 Unternehmen, Zahlungserinnerungen und Mahnungen, keine Werbung und den Web-Zugang. Der Kauf läuft über Google Play.
+
+WEB-VERSION AM COMPUTER (Zusatznutzen der Vollversion)
+Mit der Vollversion bekommst du auf Wunsch einen Zugangscode für die Web-Version im Browser (Chrome oder Edge am Computer). Mit dem kostenlosen Programm Syncthing gleichst du den Sicherungsordner zwischen Handy und Computer ab, dann hast du überall dieselben Rechnungen und Kunden. Anleitung: autoknigge.de/e-rechnung/web-anleitung.html
 
 HINWEIS
 Die App ist ein Hilfsmittel und ersetzt keine Steuer- oder Rechtsberatung. Bitte prüfe die Angaben vor dem Versenden.
