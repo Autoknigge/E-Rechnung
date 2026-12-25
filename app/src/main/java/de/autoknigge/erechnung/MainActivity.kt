@@ -1289,6 +1289,25 @@ class MainActivity : AppCompatActivity() {
                     }.setNegativeButton("Abbrechen", null).show()
             }
             col.addView(objB, lp(8))
+            if (data.catalogName.isNotBlank()) col.addView(button("Empfohlene Angaben für meinen Katalog ergänzen") {
+                val name = data.catalogName
+                Toast.makeText(this, "Hole die Empfehlungen …", Toast.LENGTH_SHORT).show()
+                Thread {
+                    val t = try {
+                        val arr = org.json.JSONObject(fetch(KATALOG_URL + "index.json") ?: "").getJSONArray("kataloge")
+                        val e = (0 until arr.length()).map { arr.getJSONObject(it) }.firstOrNull { it.optString("name").equals(name, true) }
+                        e?.optJSONArray("objekte")?.let { ar -> (0 until ar.length()).map { ar.getString(it) } }
+                    } catch (e: Exception) { null }
+                    runOnUiThread {
+                        if (t == null) { Toast.makeText(this, "Keine Verbindung oder Katalog nicht gefunden.", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                        var added = 0
+                        if ("fahrzeug" in t && !data.vehicleMode) { data.vehicleMode = true; added++ }
+                        t.filter { it != "fahrzeug" && Objekte.type(it) != null && it !in data.objTypes }.forEach { data.objTypes.add(it); added++ }
+                        data.objTypesInit = true; persist(); objText()
+                        Toast.makeText(this, if (added == 0) "Alles schon aktiv." else "$added Angaben ergänzt.", Toast.LENGTH_LONG).show()
+                    }
+                }.start()
+            }, lp(6))
             col.addView(tv("Je Gewerbe schlägt die App passende Angaben vor, z. B. Fahrzeug, Mietobjekt, Haustier oder Pferd. Sie lassen sich beim Kunden und auf der Rechnung erfassen.", 12f, DIM), lp(2))
             col.addView(tv("Zahlart und Skonto (Standard für neue Rechnungen)", 15f, GOLD, true), lp(16))
             val pmBtn = button("") { }

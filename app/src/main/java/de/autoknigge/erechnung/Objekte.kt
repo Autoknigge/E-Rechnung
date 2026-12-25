@@ -130,6 +130,26 @@ object Objekte {
             ObjField("verord", "Verordnung vom (TT.MM.JJJJ)"),
             ObjField("arzt", "Verordnender Arzt / Praxis", intern = true),
             ObjField("diag", "Diagnose / Indikation (nur wenn nötig)", intern = true),
+            ObjField("hin", "Hinweis", intern = true))),
+        ObjType("betreuung", "Betreute Person / Ansprechpartner", "Betreute Personen", listOf(
+            ObjField("name", "Name der betreuten Person"),
+            ObjField("geb", "Geburtsdatum (TT.MM.JJJJ)", intern = true),
+            ObjField("anschr", "Anschrift / Einrichtung", intern = true),
+            ObjField("az", "Aktenzeichen (Betreuungsgericht)"),
+            ObjField("gericht", "Betreuungsgericht", intern = true),
+            ObjField("kreis", "Aufgabenkreise", intern = true),
+            ObjField("a1", "Ansprechpartner 1: Name und Verhältnis", intern = true),
+            ObjField("a1t", "Ansprechpartner 1: Telefon", intern = true),
+            ObjField("a1z", "Ansprechpartner 1: erreichbar (Tage, Zeiten)", intern = true),
+            ObjField("a2", "Ansprechpartner 2: Name und Verhältnis", intern = true),
+            ObjField("a2t", "Ansprechpartner 2: Telefon", intern = true),
+            ObjField("a2z", "Ansprechpartner 2: erreichbar (Tage, Zeiten)", intern = true),
+            ObjField("a3", "Ansprechpartner 3: Name und Verhältnis", intern = true),
+            ObjField("a3t", "Ansprechpartner 3: Telefon", intern = true),
+            ObjField("a3z", "Ansprechpartner 3: erreichbar (Tage, Zeiten)", intern = true),
+            ObjField("arzt", "Hausarzt / Facharzt und Telefon", intern = true),
+            ObjField("pflege", "Pflegedienst / Einrichtung und Telefon", intern = true),
+            ObjField("kasse", "Krankenkasse / Versichertennummer", intern = true),
             ObjField("hin", "Hinweis", intern = true)))
     )
 
