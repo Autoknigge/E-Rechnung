@@ -474,6 +474,71 @@ class MainActivity : AppCompatActivity() {
 
     private fun dec(v: Double): String = v.toString().removeSuffix(".0").replace('.', ',')
 
+
+    // ---- Eingabehilfen für Fahrzeugdaten ----
+    /** „märz12“, „3/12“, „03.2012“, „0312“ → „03/2012“. null, wenn nicht lesbar. kind: "ez" oder "hu". */
+    private fun normMonthYear(raw: String, kind: String): String? {
+        val t = raw.trim().lowercase()
+        if (t.isEmpty()) return ""
+        var mo: Int? = null; var yr: String? = null
+        val named = Regex("""^([a-zäöü]+)\.?[\s/.\-]*(\d{2}|\d{4})$""").find(t)
+        if (named != null) {
+            mo = when (named.groupValues[1].take(3)) { "jan" -> 1; "feb" -> 2; "mär", "mar", "mae" -> 3; "apr" -> 4; "mai" -> 5; "jun" -> 6; "jul" -> 7; "aug" -> 8; "sep" -> 9; "okt" -> 10; "nov" -> 11; "dez" -> 12; else -> return null }
+            yr = named.groupValues[2]
+        } else {
+            val m = Regex("""^(\d{1,2})[\s/.\-]*(\d{2}|\d{4})$""").find(t) ?: return null
+            mo = m.groupValues[1].toInt(); yr = m.groupValues[2]
+        }
+        if (mo == null || mo !in 1..12) return null
+        val now = java.util.Calendar.getInstance(); val cy = now.get(java.util.Calendar.YEAR); val cm = now.get(java.util.Calendar.MONTH) + 1
+        var y = yr!!.toInt()
+        if (yr.length == 2) y = if (kind == "ez") (if (2000 + y > cy) 1900 + y else 2000 + y) else 2000 + y
+        if (kind == "ez" && (y < 1900 || y > cy || (y == cy && mo > cm))) return null
+        if (kind == "hu" && (y < 2000 || y > cy + 10)) return null
+        return "%02d/%04d".format(mo, y)
+    }
+
+    /** Kennzeichen/FIN: alles groß; Monat/Jahr-Felder: nach dem Monat gleich „/“, beim Verlassen Schreibweise vereinheitlichen und bei Unplausiblem melden. */
+    private fun plateInput(e: EditText) {
+        e.filters = e.filters + android.text.InputFilter.AllCaps()
+    }
+    private fun finInput(e: EditText) {
+        e.filters = e.filters + android.text.InputFilter.AllCaps() + android.text.InputFilter { src, _, _, _, _, _ -> src.filter { it.isLetterOrDigit() } }
+        e.setOnFocusChangeListener { _, f ->
+            if (!f) {
+                val t = e.text.toString()
+                if (t.isNotBlank()) {
+                    if (t.length != 17) e.error = "Eine FIN hat 17 Zeichen, hier sind es ${t.length}."
+                    else if (t.any { it == 'I' || it == 'O' || it == 'Q' }) e.error = "In einer FIN gibt es kein I, O und Q. Bitte prüfen."
+                    else e.error = null
+                } else e.error = null
+            }
+        }
+    }
+    private fun monthYearInput(e: EditText, kind: String) {
+        e.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        var busy = false; var prevLen = 0
+        e.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) { prevLen = s?.length ?: 0 }
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (busy || s == null) return
+                // zwei Ziffern getippt (Monat) → „/“ automatisch anhängen
+                if (s.length > prevLen && Regex("""^\d{2}$""").matches(s) && s.toString().toInt() in 1..12) {
+                    busy = true; s.append("/"); busy = false
+                }
+            }
+        })
+        e.setOnFocusChangeListener { _, f ->
+            if (!f) {
+                val t = e.text.toString()
+                val n = normMonthYear(t, kind)
+                if (n == null) e.error = if (kind == "ez") "Bitte Monat/Jahr der Erstzulassung eintragen, z. B. 03/2012 (nicht in der Zukunft)." else "Bitte Monat/Jahr der nächsten HU eintragen, z. B. 07/2026."
+                else { e.error = null; if (n != t) e.setText(n) }
+            }
+        }
+    }
+
     private fun field(parent: LinearLayout, label: String, value: String, type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES): EditText {
         parent.addView(tv(label, 12f, DIM), lp(8))
         val e = EditText(this).apply {
@@ -1618,6 +1683,7 @@ class MainActivity : AppCompatActivity() {
                     val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
                     val mk = field(box, "Hersteller und Modell", ""); val pl = field(box, "Kennzeichen", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
                     val fn = field(box, "FIN (optional)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+                    plateInput(pl); finInput(fn)
                     AlertDialog.Builder(this).setTitle("Fahrzeug eintragen").setView(ScrollView(this).apply { addView(box) })
                         .setPositiveButton("Speichern") { _, _ ->
                             val nv = Vehicle(pl.text.toString().trim().uppercase(), fn.text.toString().replace(" ", "").trim().uppercase(), mk.text.toString().trim())
@@ -1749,6 +1815,7 @@ class MainActivity : AppCompatActivity() {
             val hsnE = field(vehBox, "HSN, Herstellerschlüsselnummer (Feld 2.1, 4 Stellen)", inv.hsn, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             val tsnE = field(vehBox, "TSN, Typschlüsselnummer (Feld 2.2, z. B. AUC)", inv.tsn, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             val huE = field(vehBox, "Nächste HU (TÜV) bis (z. B. 07/2026)", inv.huDate)
+            plateInput(plateE); finInput(finE); monthYearInput(ezE, "ez"); monthYearInput(huE, "hu")
             val huWarn = tv("", 13f, Color.parseColor("#B3261E"), true)
             vehBox.addView(huWarn, lp(2))
             fun huCheck(dialog: Boolean) {
@@ -1885,7 +1952,7 @@ class MainActivity : AppCompatActivity() {
                     number = numberE.text.toString().trim(), refNumber = refE?.text?.toString()?.trim() ?: "",
                     date = deToIso(dateE.text.toString()), serviceDate = svcE?.let { deToIso(it.text.toString()) } ?: inv.serviceDate,
                     dueDate = dueE?.let { deToIso(it.text.toString()) } ?: inv.dueDate,
-                    buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(), plate = plateE.text.toString().trim().uppercase(), fin = finE.text.toString().replace(" ", "").trim().uppercase(), vehMake = makeE.text.toString().trim(), vehEz = ezE.text.toString().trim(), huDate = huE.text.toString().trim(), hsn = hsnE.text.toString().replace(" ", "").trim().uppercase(), tsn = tsnE.text.toString().replace(" ", "").trim().uppercase(), propertyAddr = propE.text.toString().trim(),
+                    buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(), plate = plateE.text.toString().trim().uppercase(), fin = finE.text.toString().replace(" ", "").trim().uppercase(), vehMake = makeE.text.toString().trim(), vehEz = ezE.text.toString().trim().let { normMonthYear(it, "ez") ?: it }, huDate = huE.text.toString().trim().let { normMonthYear(it, "hu") ?: it }, hsn = hsnE.text.toString().replace(" ", "").trim().uppercase(), tsn = tsnE.text.toString().replace(" ", "").trim().uppercase(), propertyAddr = propE.text.toString().trim(),
                     kleinunternehmer = klein.isChecked, note = noteE.text.toString().trim(), seller = data.company,
                     discountPct = numOf(discE).coerceIn(0.0, 100.0), skontoPct = sp, skontoDays = if (sp > 0.0) sd else 0,
                     sign = signCb.isChecked, payMethod = method, objs = selObjs.toList()
