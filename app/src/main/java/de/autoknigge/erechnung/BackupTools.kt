@@ -69,10 +69,15 @@ object BackupFile {
 
     fun create(ctx: Context, d: Data, password: String): ByteArray {
         val files = linkedMapOf<String, ByteArray>()
-        files["daten.json"] = Store.toJson(d).toByteArray(Charsets.UTF_8)
-        files["info.txt"] = ("E-Rechnung Sicherung\nVersion ${BuildConfig.VERSION_NAME}\nErstellt ${System.currentTimeMillis()}").toByteArray()
-        Logo.bytes(ctx)?.let { files["logo.jpg"] = it }
-        Store.archiveDir(ctx).listFiles()?.filter { it.isFile }?.forEach { files["archiv/" + it.name] = it.readBytes() }
+        val act = Profiles.active(ctx); val n = Profiles.count(ctx)
+        files["info.txt"] = ("E-Rechnung Sicherung\nVersion ${BuildConfig.VERSION_NAME}\nErstellt ${System.currentTimeMillis()}\nUnternehmen: $n").toByteArray()
+        // Profil 1 mit den bisherigen Namen (daten.json, logo.jpg, archiv/), weitere Profile mit Endung -2, -3
+        for (i in 0 until n) {
+            val sf = Profiles.suffix(i)
+            files["daten$sf.json"] = (if (i == act) Store.toJson(d) else Store.toJson(Store.load(ctx, i))).toByteArray(Charsets.UTF_8)
+            Logo.bytesOf(ctx, i)?.let { files["logo$sf.jpg"] = it }
+            Store.archiveDir(ctx, i).listFiles()?.filter { it.isFile }?.forEach { files["archiv$sf/" + it.name] = it.readBytes() }
+        }
         return BackupCrypto.encrypt(BackupCrypto.pack(files), password.toCharArray())
     }
 
@@ -81,18 +86,25 @@ object BackupFile {
         if (!BackupCrypto.isBackup(blob)) return "Das ist keine Sicherungsdatei dieser App."
         val plain = BackupCrypto.decrypt(blob, password.toCharArray()) ?: return "Passwort falsch oder Datei beschädigt."
         val files = try { BackupCrypto.unpack(plain) } catch (e: Exception) { return "Die Sicherung ist beschädigt." }
-        val d = files["daten.json"]?.let { Store.fromJson(String(it, Charsets.UTF_8)) } ?: return "In der Sicherung fehlen die Daten."
+        if (files["daten.json"]?.let { Store.fromJson(String(it, Charsets.UTF_8)) } == null) return "In der Sicherung fehlen die Daten."
         try {
-            val cur = File(ctx.filesDir, "daten.json")
-            if (cur.exists()) cur.copyTo(File(ctx.filesDir, "daten-vor-wiederherstellung.json"), true)
-            files["logo.jpg"]?.let { Logo.putBytes(ctx, it) }
-            for ((name, bytes) in files) {
-                if (!name.startsWith("archiv/")) continue
-                val n = name.removePrefix("archiv/")
-                if (n.isBlank() || n.contains('/') || n.contains("..")) continue
-                File(Store.archiveDir(ctx), n).writeBytes(bytes)
+            var top = 0
+            for (i in 0 until Profiles.MAX) {
+                val sf = Profiles.suffix(i)
+                val d = files["daten$sf.json"]?.let { Store.fromJson(String(it, Charsets.UTF_8)) } ?: continue
+                top = i
+                val cur = Profiles.dataFile(ctx, i)
+                if (cur.exists()) cur.copyTo(File(ctx.filesDir, "daten$sf-vor-wiederherstellung.json"), true)
+                files["logo$sf.jpg"]?.let { Logo.putBytesTo(ctx, i, it) }
+                for ((name, bytes) in files) {
+                    if (!name.startsWith("archiv$sf/")) continue
+                    val n = name.removePrefix("archiv$sf/")
+                    if (n.isBlank() || n.contains('/') || n.contains("..")) continue
+                    File(Store.archiveDir(ctx, i), n).writeBytes(bytes)
+                }
+                Store.save(ctx, d, i)
             }
-            Store.save(ctx, d)
+            if (top + 1 > Profiles.count(ctx)) Profiles.setCount(ctx, top + 1)
         } catch (e: Exception) { return "Wiederherstellen fehlgeschlagen: ${e.message}" }
         return null
     }
@@ -147,12 +159,12 @@ class BackupReminderWorker(ctx: Context, p: WorkerParameters) : Worker(ctx, p) {
                 .setContentIntent(pi).setAutoCancel(true).build()
             try { NotificationManagerCompat.from(ctx).notify(id, n) } catch (e: SecurityException) {}
         }
-        val f = File(ctx.filesDir, "daten.json")
-        if (backupOn && f.exists() && f.lastModified() > prefs.getLong("last", 0L))
+        val newest = (0 until Profiles.count(ctx)).map { Profiles.dataFile(ctx, it) }.filter { it.exists() }.maxOfOrNull { it.lastModified() } ?: 0L
+        if (backupOn && newest > prefs.getLong("last", 0L))
             notify(7, "Sicherung senden?", "Seit der letzten Sicherung hat sich etwas geändert. Tippen zum Senden.", "sicherung")
         if (overdueOn) {
             val td = java.time.LocalDate.now().toString()
-            val due = Store.load(ctx).invoices.count { reminderDue(it, td) }
+            val due = (0 until Profiles.count(ctx)).sumOf { p -> Store.load(ctx, p).invoices.count { reminderDue(it, td) } }
             val lastN = prefs.getString("overdue_notified", "") ?: ""
             if (due > 0 && (lastN.isBlank() || daysBetween(lastN, td) >= 2)) {
                 notify(9, "Mahnung fällig", if (due == 1) "Eine Rechnung ist überfällig. Zahlungserinnerung oder Mahnung erstellen?" else "$due Rechnungen sind überfällig. Zahlungserinnerung oder Mahnung erstellen?", null)
@@ -161,7 +173,7 @@ class BackupReminderWorker(ctx: Context, p: WorkerParameters) : Worker(ctx, p) {
         }
         if (offersOn) {
             val td = java.time.LocalDate.now().toString()
-            val waiting = Store.load(ctx).invoices.count { offerWaiting(it, td) }
+            val waiting = (0 until Profiles.count(ctx)).sumOf { p -> Store.load(ctx, p).invoices.count { offerWaiting(it, td) } }
             val lastN = prefs.getString("offer_notified", "") ?: ""
             if (waiting > 0 && (lastN.isBlank() || daysBetween(lastN, td) >= 2)) {
                 notify(8, "Angebot wartet auf Unterschrift", if (waiting == 1) "Ein Angebot ist noch nicht unterschrieben zurück. Beim Kunden nachfragen?" else "$waiting Angebote sind noch nicht unterschrieben zurück. Beim Kunden nachfragen?", null)

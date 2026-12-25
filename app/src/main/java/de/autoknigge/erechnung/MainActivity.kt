@@ -306,7 +306,7 @@ class MainActivity : AppCompatActivity() {
             home()
             ensureObjTypes()
             if (data.catalog.isEmpty()) {
-                val known = data.catalogName.ifBlank { getSharedPreferences("katalog", MODE_PRIVATE).getString("name", "") ?: "" }
+                val known = data.catalogName.ifBlank { getSharedPreferences("katalog", MODE_PRIVATE).getString("name" + Profiles.suffix(Profiles.active(this)), "") ?: "" }
                 if (known.isNotBlank()) reloadCatalogByName(known)
             }
             if (pendingBackup) { pendingBackup = false; sendBackup() }
@@ -398,6 +398,7 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ Hilfen für die Oberfläche
 
     private fun show(title: String, back: (() -> Unit)?, build: (LinearLayout) -> Unit) {
+        btnCount = 0
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -434,14 +435,19 @@ class MainActivity : AppCompatActivity() {
         return c
     }
 
+    private var btnCount = 0
     private fun button(label: String, primary: Boolean = false, click: () -> Unit) = TextView(this).apply {
         text = label; textSize = 16f; gravity = Gravity.CENTER
         setTypeface(typeface, Typeface.BOLD)
         setPadding(dp(14), dp(13), dp(14), dp(13))
         if (primary) { setBackgroundResource(R.drawable.bg_btn_gold); setTextColor(Color.BLACK) }
         else {
-            background = GradientDrawable().apply { setColor(Color.TRANSPARENT); setStroke(dp(2), GOLD); cornerRadius = dp(14).toFloat() }
-            setTextColor(GOLD)
+            // Farbige 3D-Kacheln wie in der PDF Profi Werkstatt, reihum
+            val tiles = intArrayOf(R.drawable.bg_tile_yellow, R.drawable.bg_tile_ocker, R.drawable.bg_tile_red, R.drawable.bg_tile_brown, R.drawable.bg_tile_olive, R.drawable.bg_tile_gruen)
+            val dark = booleanArrayOf(true, true, false, false, false, false)
+            val k = btnCount++ % tiles.size
+            setBackgroundResource(tiles[k]); setTextColor(if (dark[k]) Color.parseColor("#2A1B08") else Color.parseColor("#F8E7A4"))
+            setPadding(dp(16), dp(15), dp(18), dp(24))
         }
         setOnClickListener { click() }
     }
@@ -491,6 +497,53 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ Start
 
+    /** Umschalten zwischen bis zu drei Unternehmen. Jedes hat eigene Kunden, Belege, Katalog, Logo und Einstellungen. */
+    private fun profileMenu() {
+        val n = Profiles.count(this); val act = Profiles.active(this)
+        val items = ArrayList<String>()
+        for (i in 0 until n) items += (if (i == act) "✓ " else "") + Profiles.name(this, i)
+        if (n < Profiles.MAX) items += "＋ Weiteres Unternehmen anlegen"
+        if (n > 1) items += "Zuletzt angelegtes Unternehmen entfernen …"
+        AlertDialog.Builder(this).setTitle("Unternehmen")
+            .setItems(items.toTypedArray()) { _, w ->
+                when {
+                    w < n -> if (w != act) switchProfile(w)
+                    items[w].startsWith("＋") -> newProfile()
+                    else -> removeProfile()
+                }
+            }.setNegativeButton("Abbrechen", null).show()
+    }
+
+    private fun switchProfile(i: Int) {
+        persist(); Profiles.setActive(this, i)
+        data = Store.load(this); Store.trashPurge(data); assignNumbers(data.catalog)
+        folderSync()
+        backStack.clear(); home()
+        Toast.makeText(this, "Aktiv: " + Profiles.name(this, i), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun newProfile() {
+        val n = Profiles.count(this); if (n >= Profiles.MAX) return
+        persist(); Profiles.setCount(this, n + 1); Profiles.setActive(this, n)
+        data = Data(); Store.save(this, data); backStack.clear()
+        Toast.makeText(this, "Neues Unternehmen angelegt. Bitte Firmendaten eintragen und einen Katalog laden.", Toast.LENGTH_LONG).show()
+        company()
+    }
+
+    private fun removeProfile() {
+        val n = Profiles.count(this); if (n <= 1) return
+        val name = Profiles.name(this, n - 1)
+        AlertDialog.Builder(this).setTitle("„$name“ entfernen?")
+            .setMessage("Das zuletzt angelegte Unternehmen wird aus der App entfernt. Seine Daten und sein Archiv bleiben als Kopie im App-Speicher erhalten, sind aber nicht mehr sichtbar. Rechnungen musst du 8 Jahre aufbewahren: Erstelle vorher eine Sicherung.")
+            .setPositiveButton("Entfernen") { _, _ ->
+                persist()
+                if (Profiles.removeLast(this)) {
+                    data = Store.load(this); assignNumbers(data.catalog); backStack.clear(); home()
+                    Toast.makeText(this, "Entfernt.", Toast.LENGTH_SHORT).show()
+                }
+            }.setNegativeButton("Abbrechen", null).show()
+    }
+
     private fun home() {
         current = { home() }
         backStack.clear()
@@ -508,6 +561,7 @@ class MainActivity : AppCompatActivity() {
             col.addView(tv(catLine, 13f, if (data.catalog.isEmpty()) BAD else GOLD, true).apply {
                 gravity = Gravity.CENTER; setOnClickListener { if (data.catalog.isEmpty()) catalogOverview() else catalog() }
             }, lp(0, 4))
+            col.addView(button("Unternehmen: ${Profiles.name(this, Profiles.active(this))}  ▾ wechseln") { profileMenu() }, lp(0, 4))
             if (data.company.name.isBlank()) {
                 val c = card(col)
                 c.addView(tv("Zuerst: Dein Unternehmen eintragen (Name, Anschrift, Steuernummer, IBAN).", 14f, BAD))
@@ -855,7 +909,7 @@ class MainActivity : AppCompatActivity() {
             }, lp(8))
             if (data.catalog.isNotEmpty()) col.addView(button("Ganzen Katalog löschen") {
                 AlertDialog.Builder(this).setMessage("Alle ${data.catalog.size} Katalogeinträge löschen? Deine Rechnungen bleiben unverändert.")
-                    .setPositiveButton("Löschen") { _, _ -> data.catalog.clear(); data.catalogName = ""; getSharedPreferences("katalog", MODE_PRIVATE).edit().clear().apply(); persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
+                    .setPositiveButton("Löschen") { _, _ -> data.catalog.clear(); data.catalogName = ""; getSharedPreferences("katalog", MODE_PRIVATE).edit().remove("name" + Profiles.suffix(Profiles.active(this))).apply(); persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
             }, lp(8))
             col.addView(tv("${data.catalog.size} Einträge", 15f, GOLD, true), lp(16, 4))
             val q = field(col, "Suchen: Artikelnummer (z. B. 610) oder Anfang (z. B. kup)", "")

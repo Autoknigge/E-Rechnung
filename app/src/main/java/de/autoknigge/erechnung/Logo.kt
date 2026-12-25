@@ -12,7 +12,9 @@ import kotlin.math.max
 /** Firmenlogo für den Rechnungskopf: wird verkleinert, auf weißem Grund als JPEG im geschützten App-Speicher abgelegt. */
 object Logo {
     const val BACKUP_NAME = "E-Rechnung-Logo.jpg"
-    private fun file(ctx: Context) = File(ctx.filesDir, "firmenlogo.jpg")
+    private fun file(ctx: Context, i: Int = Profiles.active(ctx)) = File(ctx.filesDir, "firmenlogo${Profiles.suffix(i)}.jpg")
+    fun bytesOf(ctx: Context, i: Int): ByteArray? = file(ctx, i).let { if (it.exists()) it.readBytes() else null }
+    fun putBytesTo(ctx: Context, i: Int, b: ByteArray) { file(ctx, i).writeBytes(b) }
 
     fun exists(ctx: Context) = file(ctx).exists()
     fun delete(ctx: Context) { file(ctx).delete() }

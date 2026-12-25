@@ -75,7 +75,7 @@ fun assignNumbers(list: MutableList<CatItem>) {
 }
 
 object Store {
-    private fun file(ctx: Context) = File(ctx.filesDir, "daten.json")
+    private fun file(ctx: Context, i: Int = Profiles.active(ctx)) = Profiles.dataFile(ctx, i)
 
     fun objsToJson(l: List<Obj>) = JSONArray().apply { l.forEach { ob -> put(JSONObject().put("id", ob.id).put("type", ob.type).put("f", JSONObject().apply { ob.f.forEach { (k, v) -> put(k, v) } })) } }
     fun objsFrom(a: JSONArray?): List<Obj> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { k ->
@@ -237,31 +237,31 @@ object Store {
         )
     } catch (e: Exception) { null }
 
-    fun load(ctx: Context): Data {
-        val f = file(ctx)
+    fun load(ctx: Context, i: Int = Profiles.active(ctx)): Data {
+        val f = file(ctx, i)
         if (!f.exists()) return Data()
         val text = f.readText()
         val d = fromJson(text)
         if (d == null && text.isNotBlank()) {
             // Datei nicht lesbar: Kopie sichern, damit sie nicht durch leere Daten überschrieben wird
-            try { File(ctx.filesDir, "daten-defekt.json").writeText(text) } catch (e: Exception) {}
+            try { File(ctx.filesDir, "daten${Profiles.suffix(i)}-defekt.json").writeText(text) } catch (e: Exception) {}
         }
         return d ?: Data()
     }
 
-    fun save(ctx: Context, d: Data) {
+    fun save(ctx: Context, d: Data, i: Int = Profiles.active(ctx)) {
         try {
             val json = toJson(d)
-            if (d.catalogName.isNotBlank()) ctx.getSharedPreferences("katalog", Context.MODE_PRIVATE).edit().putString("name", d.catalogName).apply()
-            val tmp = File(ctx.filesDir, "daten.json.tmp")
+            if (d.catalogName.isNotBlank()) ctx.getSharedPreferences("katalog", Context.MODE_PRIVATE).edit().putString("name" + Profiles.suffix(i), d.catalogName).apply()
+            val tmp = File(ctx.filesDir, "daten${Profiles.suffix(i)}.json.tmp")
             tmp.writeText(json)
-            if (!tmp.renameTo(file(ctx))) { file(ctx).writeText(json); tmp.delete() }
-            Backup.write(ctx, "E-Rechnung-Daten.json", "application/json", json.toByteArray())
+            if (!tmp.renameTo(file(ctx, i))) { file(ctx, i).writeText(json); tmp.delete() }
+            if (i == Profiles.active(ctx)) Backup.write(ctx, "E-Rechnung-Daten.json", "application/json", json.toByteArray())
         } catch (e: Exception) {}
     }
 
     /** Archiv: erzeugte Dateien bleiben unverändert in der App liegen. */
-    fun archiveDir(ctx: Context): File = File(ctx.filesDir, "archiv").also { it.mkdirs() }
+    fun archiveDir(ctx: Context, i: Int = Profiles.active(ctx)): File = File(ctx.filesDir, "archiv${Profiles.suffix(i)}").also { it.mkdirs() }
 }
 
 /** Sicherungsordner (vom Nutzer gewählt, bleibt bei Neuinstallation erhalten). */
@@ -295,7 +295,11 @@ object Backup {
         return null
     }
 
-    fun write(ctx: Context, name: String, mime: String, bytes: ByteArray): Boolean {
+    /** Dateiname im Sicherungsordner: Profil 2 und 3 bekommen einen Vorsatz (P2-, P3-); die Gesamtsicherung (.erbackup) gehört zu keinem Profil. */
+    private fun bn(ctx: Context, name: String) = if (name.endsWith(".erbackup")) name else Profiles.tag(Profiles.active(ctx)) + name
+
+    fun write(ctx: Context, nameIn: String, mime: String, bytes: ByteArray): Boolean {
+        val name = bn(ctx, nameIn)
         val tree = tree(ctx) ?: return false
         return try {
             val f = find(ctx, tree, name) ?: DocumentsContract.createDocument(
@@ -305,11 +309,12 @@ object Backup {
         } catch (e: Exception) { false }
     }
 
-    fun read(ctx: Context, tree: Uri, name: String): ByteArray? = try {
-        find(ctx, tree, name)?.let { f -> ctx.contentResolver.openInputStream(f)?.use { it.readBytes() } }
+    fun read(ctx: Context, tree: Uri, nameIn: String): ByteArray? = try {
+        find(ctx, tree, bn(ctx, nameIn))?.let { f -> ctx.contentResolver.openInputStream(f)?.use { it.readBytes() } }
     } catch (e: Exception) { null }
 
-    fun delete(ctx: Context, name: String): Boolean {
+    fun delete(ctx: Context, nameIn: String): Boolean {
+        val name = bn(ctx, nameIn)
         val tree = tree(ctx) ?: return false
         return try { find(ctx, tree, name)?.let { DocumentsContract.deleteDocument(ctx.contentResolver, it) } ?: false } catch (e: Exception) { false }
     }
