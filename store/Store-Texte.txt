@@ -1,16 +1,16 @@
 STORE-TEXTE FÜR DIE PLAY CONSOLE – E-Rechnung
 Paketname: de.autoknigge.erechnung
-Stand: 23. Dezember 2026
+Stand: 25. Dezember 2026
 ================================================================
 
 APP-NAME (max. 30 Zeichen)
-E-Rechnung schreiben
+E-Rechnung für Selbstständige
 
 KURZBESCHREIBUNG (max. 80 Zeichen)
-E-Rechnungen schreiben: XRechnung und ZUGFeRD, mit Katalog und GiroCode.
+Rechnungen, Angebote und Mahnungen als E-Rechnung schreiben, direkt am Handy.
 
 AUSFÜHRLICHE BESCHREIBUNG (max. 4000 Zeichen)
-Ab 2027 müssen viele Unternehmen in Deutschland Rechnungen an andere Unternehmen als E-Rechnung ausstellen. Mit dieser App schreibst du solche Rechnungen direkt auf dem Handy, ohne Konto und ohne Abo.
+Ab 2027 müssen viele Unternehmen in Deutschland Rechnungen an andere Unternehmen als E-Rechnung ausstellen. Mit dieser App schreibst du solche Rechnungen direkt auf dem Handy, ohne Konto und ohne Anmeldung. Gedacht für Handwerk, Werkstatt, Dienstleister und alle Selbstständigen.
 
 SO FUNKTIONIERT ES
 • Firma, Logo und Bankverbindung einmal eintragen
@@ -44,7 +44,10 @@ DAS KANN DIE APP
 • Sicherungsordner deiner Wahl: Rechnungen, Kunden, Katalog und Logo bleiben auch nach einer Neuinstallation erhalten
 
 DATENSCHUTZ
-Alle Daten bleiben auf deinem Handy und in dem Ordner, den du selbst wählst. Es gibt kein Konto und keinen Server. Auch das Einlesen von Briefbögen per Foto geschieht nur auf dem Handy: Die Texterkennung ist in der App enthalten, das Bild wird nicht hochgeladen. Die App finanziert sich durch Werbung (Google AdMob). Dafür fragt sie in der EU vorher um deine Einwilligung.
+Alle Daten bleiben auf deinem Handy und in dem Ordner, den du selbst wählst. Es gibt kein Konto und keinen Server. Auch das Einlesen von Briefbögen per Foto geschieht nur auf dem Handy: Die Texterkennung ist in der App enthalten, das Bild wird nicht hochgeladen. Die kostenlose Version zeigt einen Werbebanner (Google AdMob), dafür fragt sie in der EU vorher um deine Einwilligung. Die Vollversion ist werbefrei.
+
+KOSTENLOS UND VOLLVERSION
+Kostenlos kannst du die App in Ruhe testen: bis zu 5 Belege pro Monat, ein Unternehmen, mit Werbebanner. Die Vollversion gibt es als Jahresabo (59 € pro Jahr, jederzeit in Google Play kündbar) oder einmalig (149 €). Sie enthält beliebig viele Belege, bis zu 3 Unternehmen mit getrennten Kunden und Katalogen, Zahlungserinnerungen und Mahnungen und keine Werbung. Der Kauf läuft über Google Play.
 
 HINWEIS
 Die App ist ein Hilfsmittel und ersetzt keine Steuer- oder Rechtsberatung. Bitte prüfe die Angaben vor dem Versenden.
@@ -68,13 +71,13 @@ Tags: Rechnung, Buchhaltung, Unternehmen
 Kontakt-E-Mail: krekler@gmail.com
 Webseite: https://autoknigge.de
 Datenschutzerklärung (URL): https://autoknigge.de/e-rechnung/datenschutz.html
-Preis: kostenlos, enthält Werbung
+Preis: kostenlos, enthält Werbung (Banner) und Käufe in der App (Jahresabo 59 €, Einmalkauf 149 €)
 Zielgruppe: ab 18 Jahren (nicht für Kinder)
 Inhaltsbewertung: Fragebogen ohne Gewalt, ohne nutzergenerierte Inhalte teilen, ohne Standort -> Bewertung "ab 3" / "für alle"
 
 ================================================================
 WERBUNG UND APP-ZUGRIFF
-Enthält Werbung: Ja (Google AdMob: Banner und Anzeige beim Start)
+Enthält Werbung: Ja (Google AdMob: nur Banner, keine Startwerbung; in der Vollversion keine Werbung)
 Anmeldung/Zugriff: Alle Funktionen ohne Anmeldung nutzbar
 Werbe-ID: Wird verwendet (Zweck: Werbung)
 Gesundheits-, Finanz- und Behörden-App: Nein (die App erstellt Rechnungsdateien, wickelt aber keine Zahlungen ab und ist keine Finanz-App im Sinn der Richtlinie)
@@ -98,10 +101,16 @@ Bitte die Angaben beim Ausfüllen noch einmal mit dem Google-Hinweis zu AdMob-Da
 ================================================================
 GRAFIKEN
 App-Icon 512 x 512: Datei store/icon-512.png (im Repository Autoknigge/E-Rechnung)
-Feature-Grafik 1024 x 500: noch zu erstellen (das Querlogo kann Grundlage sein)
+Feature-Grafik 1024 x 500: Datei store/feature-1024x500.png
 Screenshots: mindestens 2, besser 4 bis 8 vom Handy (Startbildschirm, Rechnung bearbeiten, Rechnung prüfen und senden, Katalog, fertiges PDF mit GiroCode)
 
 ================================================================
 TESTER-SEITE (autoknigge.de/testen)
 Beitritts-Link nach dem Anlegen der App: https://play.google.com/apps/testing/de.autoknigge.erechnung
 Track: alpha (geschlossener Test)
+
+================================================================
+PRODUKTE IN DER PLAY CONSOLE (Mit Google Play monetarisieren)
+Abo:     Produkt-ID pro_jahr, Basisplan jährlich, 59 €
+Einmal:  Produkt-ID pro_einmal, 149 €
+(Die IDs müssen genau so heißen, die App fragt danach.)
