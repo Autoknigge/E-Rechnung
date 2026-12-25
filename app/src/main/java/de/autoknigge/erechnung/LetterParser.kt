@@ -7,7 +7,7 @@ package de.autoknigge.erechnung
 object LetterParser {
 
     private val LEGAL = Regex(
-        """(?i)\b(GmbH(?:\s*&\s*Co\.?\s*KG)?|UG(?:\s*\(haftungsbeschränkt\))?|e\.\s?K\.|e\.\s?Kfm\.|e\.\s?Kfr\.|KG|OHG|GbR|AG|eG|SE|PartG(?:\s*mbB)?|mbB|Ltd\.?|GmbH\s*&\s*Co)(?![\p{L}])"""
+        """(?i)\b(GmbH(?:\s*&\s*Co\.?\s*KG)?|UG(?:\s*\(haftungsbeschränkt\))?|e\.\s?K\.|e\.\s?Kfm\.|e\.\s?Kfr\.|KG|OHG|GbR|AG|eG|SE|PartG(?:\s*mbB)?|mbB|Ltd\.?|GmbH\s*&\s*Co|a\.\s?G\.|VVaG)(?![\p{L}])"""
     )
     private val EMAIL = Regex("""[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}""")
     private val ZIP_CITY = Regex("""(?:(?:D|DE|A|AT|CH)\s?[-–]\s?)?\b(\d{4,5})\s+([A-ZÄÖÜ][\p{L}.\-]*(?:[ \-/][\p{L}.\-/()]+){0,4})""")
@@ -78,6 +78,56 @@ object LetterParser {
         return STREET_WORD.containsMatchIn(t) || STREET_GENERIC.matches(t)
     }
 
+    private val TITLE = Regex("""(?i)(leiter(in)?|beauftragte[rn]?|geschäftsführ\w*|inhaber(in)?|berater(in)?|manager(in)?|sachbearbeit\w*|vertrieb\w*|verkäufer(in)?|verkauf\w*|direktor(in)?|meister(in)?|techniker(in)?|assistent(in)?|referent(in)?|vorstand|prokurist(in)?|außendienst\w*|disponent(in)?|einkäufer(in)?|ingenieur(in)?|architekt(in)?|projekt\w*|mitarbeiter(in)?|kundenbetreu\w*|abteilung\w*|produktion\w*|bereichs\w*|regulier\w*|gebietsleit\w*|fachberater\w*|werkstatt\w*)""")
+    private val SLOGAN = Regex("""(?i)^(ihr|ihre|ihr\s+partner|wir\s|seit\s\d{4}|partner$)""")
+    private val LABELS_CUT = Regex("""(?i)\s+(tel\.?|telefon|fon|fax|telefax|direkt|mobil|handy|e-?mail|www\.?)(?![\p{L}]).*$""")
+
+    /** Alles-Großbuchstaben-Zeilen (Visitenkarten) hübscher schreiben: "JOH. MEYER" -> "Joh. Meyer". */
+    private fun nice(s: String): String {
+        if (s.any { it.isLowerCase() } || s.count { it.isLetter() } < 4) return s
+        val special = mapOf("GMBH" to "GmbH", "MBH" to "mbH", "KG" to "KG", "AG" to "AG", "OHG" to "OHG", "UG" to "UG", "GBR" to "GbR", "SE" to "SE", "EG" to "eG")
+        return s.split(" ").joinToString(" ") { w ->
+            val key = w.trim(',', '.', '(', ')')
+            special[key] ?: w.lowercase().replaceFirstChar { it.uppercase() }.let { x -> x.replace(Regex("""(?<=[-])\p{Ll}""")) { m -> m.value.uppercase() } }
+        }
+    }
+
+    private fun looksLikePerson(l: String): Boolean {
+        val t = l.trim().replace(Regex("""^(Dr\.|Prof\.|Dipl\.-\w+\.?|Herr|Frau)\s+"""), "")
+        val w = t.split(" ").filter { it.isNotBlank() }
+        if (w.size !in 2..4 || l.any { it.isDigit() } || l.contains('@')) return false
+        if (!w.all { it.length >= 2 && it[0].isUpperCase() && it.all { c -> c.isLetter() || c == '-' || c == '.' } }) return false
+        return !LEGAL.containsMatchIn(l) && !TITLE.containsMatchIn(l)
+    }
+
+    private fun domainTokens(text: String): List<String> {
+        val doms = ArrayList<String>()
+        EMAIL.findAll(text).forEach { doms += it.value.substringAfter('@') }
+        Regex("""(?i)(?:www\.)([a-z0-9.\-]+)""").findAll(text).forEach { doms += it.groupValues[1] }
+        val generic = setOf("www", "mail", "info", "net", "com", "de", "org", "eu", "gmbh", "web", "email", "gmx", "web", "t-online", "online", "gmail", "yahoo", "outlook", "hotmail")
+        val out = LinkedHashSet<String>()
+        for (d in doms) d.lowercase().split('.', '-').forEach { if (it.length >= 4 && it !in generic && it.all { c -> c.isLetter() }) out += it }
+        return out.toList()
+    }
+
+    /** "Holzgroßhandel Görlitzer Str. 8-10" -> "Görlitzer Str. 8-10" (Spalten einer Visitenkarte werden oft zu einer Zeile gelesen). */
+    private fun streetOf(line: String): String? {
+        val m = STREET_WORD.find(line) ?: return null
+        var i = m.range.first
+        val start = i
+        while (i > 0 && (line[i - 1].isLetter() || line[i - 1] == '-')) i--
+        if (i == start && i > 0 && line[i - 1] == ' ') {
+            var j = i - 1
+            while (j > 0 && (line[j - 1].isLetter() || line[j - 1] == '-' || line[j - 1] == '.')) j--
+            i = j
+        }
+        val st = line.substring(i, m.range.last + 1).trim()
+        return if (st.length in 4..45) st else null
+    }
+
+    /** Telefonnummern ohne Klammern und Schrägstriche, dafür Leerzeichen. */
+    fun phoneClean(s: String): String = s.replace(Regex("""[()/]"""), " ").replace(Regex("""\s+"""), " ").trim()
+
     fun parse(raw: String): Party {
         val lines = raw.lines().map { cleanLine(it) }.filter { it.isNotBlank() }
         var text = lines.joinToString("\n")
@@ -136,7 +186,7 @@ object LetterParser {
         var nameFromSender = ""
         val bad = Regex("""(?i)\b(iban|bic|swift|steuer\w*|ust|ust-?id\w*|konto\w*|blz|tel|tel\.|telefon|fax|fon|hrb|hra|amtsgericht|registergericht|bankleitzahl|seite|rechnung|datum|nr\.?)(?![\p{L}])""")
         for ((idx, l) in lines.withIndex()) {
-            val segs = l.split(Regex("""\s*[·|•]\s*|\s+[–-]\s+|,\s*""")).map { it.trim() }.filter { it.isNotBlank() }
+            val segs = l.split(Regex("""\s*[·|•]\s*|\s+[–-]\s+|,\s*""")).map { it.replace(LABELS_CUT, "").trim() }.filter { it.isNotBlank() }
             val zi = segs.indexOfFirst { ZIP_CITY.containsMatchIn(it) && !bad.containsMatchIn(it) && it.length < 45 }
             if (zi < 0) {
                 // PLZ und Ort evtl. in einem Segment mit der Straße ("Hauptstr. 1 12345 Ort")
@@ -148,11 +198,12 @@ object LetterParser {
             var st = when {
                 isStreet(before) -> before
                 zi > 0 && isStreet(segs[zi - 1]) -> segs[zi - 1]
-                idx > 0 && isStreet(lines[idx - 1]) -> lines[idx - 1]
+                idx > 0 && isStreet(lines[idx - 1]) -> streetOf(lines[idx - 1])?.takeIf { it.length < lines[idx - 1].length } ?: lines[idx - 1]
+                idx > 0 && streetOf(lines[idx - 1]) != null -> streetOf(lines[idx - 1])!!
                 else -> ""
             }
-            zip = m.groupValues[1]; city = m.groupValues[2].trim().trimEnd('.', ',')
-            street = st.trim().trimEnd(',', ';')
+            zip = m.groupValues[1]; city = nice(m.groupValues[2].trim().trimEnd('.', ','))
+            street = nice(st.trim().trimEnd(',', ';'))
             addrLine = idx
             // Absenderzeile (Name · Straße · PLZ Ort): Name steht davor
             if (segs.size >= 3 && zi >= 2 && isStreet(segs[zi - 1])) nameFromSender = segs[0]
@@ -175,19 +226,53 @@ object LetterParser {
             return n.trimEnd('-', '–', ',', '.').trim().let { if (it.endsWith("e.K")) "$it." else it }
         }
         var name = ""
-        if (nameFromSender.isNotBlank() && nameOk(nameFromSender)) name = cutName(nameFromSender)
+        // Visitenkarte: Ansprechpartner (Name über oder unter der Funktion) und Firma (Zeile, die zur Web-/Mail-Adresse passt)
+        var cardPerson = ""
+        val cardMode = lines.size <= 24 && iban == null && vat.isBlank() && taxNo.isBlank()
+        val skipIdx = HashSet<Int>()
+        if (cardMode) {
+            val ti = lines.indexOfFirst { it.length <= 45 && TITLE.containsMatchIn(it) && !it.contains('@') && !it.any { c -> c.isDigit() } && !isStreet(it) }
+            if (ti >= 0) {
+                val cands = listOf(ti - 1, ti + 1).filter { it in lines.indices && looksLikePerson(lines[it]) }
+                if (cands.isNotEmpty()) { cardPerson = nice(lines[cands.first()]); skipIdx += cands.first(); skipIdx += ti }
+            }
+            if (cardPerson.isBlank()) {
+                val pi = lines.indexOfFirst { looksLikePerson(it) && !LEGAL.containsMatchIn(it) }
+                if (pi >= 0 && lines.size <= 14) { cardPerson = nice(lines[pi]); skipIdx += pi }
+            }
+            val toks = domainTokens(text)
+            if (toks.isNotEmpty()) {
+                var best = -1; var bestScore = 0
+                for ((i, l) in lines.withIndex()) {
+                    if (i in skipIdx || !nameOk(l) || SLOGAN.containsMatchIn(l) || TITLE.containsMatchIn(l) || l.contains("www", true)) continue
+                    val low = l.lowercase().replace(Regex("""[^\p{L}]"""), "")
+                    val sc = toks.filter { low.contains(it) }.sumOf { it.length }
+                    if (sc > bestScore) { bestScore = sc; best = i }
+                }
+                if (best >= 0) {
+                    var n = nice(cutName(lines[best]))
+                    val nx = lines.getOrNull(best + 1)
+                    if (nx != null && (best + 1) !in skipIdx && nameOk(nx) && nx.length <= 40 && nx.none { it.isDigit() } &&
+                        (LEGAL.containsMatchIn(nx) || Regex("""(?i)gesellschaft|versicherung""").containsMatchIn(nx))) n = n + " " + nice(nx)
+                    else if (nx != null && nx.trim().matches(LEGAL) ) n = n + " " + nice(nx.trim())
+                    name = n.trim()
+                }
+            }
+        }
+        if (name.isBlank() && nameFromSender.isNotBlank() && nameOk(nameFromSender)) name = cutName(nameFromSender)
         if (name.isBlank()) {
             val top = lines.take(14)
             val legalLine = top.firstOrNull { LEGAL.containsMatchIn(it) && nameOk(it.split(Regex("""\s*[·|•,]\s*""")).first()) }
                 ?: lines.firstOrNull { LEGAL.containsMatchIn(it) && nameOk(it.split(Regex("""\s*[·|•,]\s*""")).first()) }
             if (legalLine != null) name = cutName(legalLine)
         }
-        if (name.isBlank()) lines.take(6).firstOrNull { nameOk(it) }?.let { name = cutName(it) }
+        if (name.isBlank()) lines.take(6).firstOrNull { nameOk(it) && !SLOGAN.containsMatchIn(it) && !(cardMode && looksLikePerson(it)) }?.let { name = nice(cutName(it)) }
         // Straße/Ort nicht doppelt im Namen
         if (name.equals(street, true) || name.equals(city, true)) name = ""
 
         // Ansprechpartner / Inhaber
         var contact = CONTACT.find(text)?.groupValues?.get(1)?.trim() ?: ""
+        if (contact.isBlank() && cardPerson.isNotBlank()) contact = cardPerson
         if (contact.isNotBlank() && contact.equals(name, true)) contact = ""
         if (contact.contains(Regex("""(?i)\b(GmbH|UG|KG|AG)\b"""))) contact = ""
         if (contact.isBlank()) {
@@ -208,7 +293,7 @@ object LetterParser {
 
         return Party(
             name = name, contact = contact, street = street, zip = zip, city = city, country = country,
-            vatId = vat, taxNo = taxNo, email = email, phone = phone, mobile = mobile,
+            vatId = vat, taxNo = taxNo, email = email, phone = phoneClean(phone), mobile = phoneClean(mobile),
             iban = iban?.first ?: "", bic = bic, bank = bank
         )
     }

@@ -233,7 +233,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun runScan(uri: Uri) {
         val veh = vehApply; vehApply = null
-        Toast.makeText(this, if (veh != null) "Lese Fahrzeugschein …" else "Lese Briefbogen …", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (veh != null) "Lese Fahrzeugschein …" else "Lese Brief/Visitenkarte …", Toast.LENGTH_SHORT).show()
         val handler: (String?) -> Unit = handler@{ text ->
             if (veh != null) {
                 val v = if (text.isNullOrBlank()) VehicleData() else VehicleParser.parse(text)
@@ -1291,7 +1291,7 @@ class MainActivity : AppCompatActivity() {
         formApply = applyScan
         scanBox.addView(tv(if (isCompany) "Aus Briefbogen einlesen" else "Aus Briefbogen oder Visitenkarte einlesen", 15f, GOLD, true), lp(4))
         scanBox.addView(tv("Foto oder PDF genügt. Die Daten werden direkt auf dem Handy erkannt und nicht hochgeladen.", 12f, DIM), lp(2))
-        scanBox.addView(button("📷  Briefbogen fotografieren") {
+        scanBox.addView(button("📷  Brief/Visitenkarte fotografieren") {
             scanApply = applyScan; vehApply = null
             try {
                 val dir = File(cacheDir, "teilen").apply { mkdirs() }
