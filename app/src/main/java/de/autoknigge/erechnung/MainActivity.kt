@@ -138,7 +138,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 if (t != null && !data.objTypesInit) {
                     pendingTypes = t; applyCatalogTypes(); persist()
-                    if (t.isNotEmpty()) Toast.makeText(this, "Für dein Gewerbe sind jetzt Bezugsobjekte aktiv (Kunden und Rechnung).", Toast.LENGTH_LONG).show()
+                    if (t.isNotEmpty()) Toast.makeText(this, "Für dein Gewerbe sind jetzt Zusatzangaben aktiv (bei Kunden und Rechnung).", Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
@@ -1174,7 +1174,7 @@ class MainActivity : AppCompatActivity() {
         if (!isCompany) {
             col.addView(tv("Kundenart", 12f, DIM), lp(8))
             val kindBtn = button("") { }
-            fun kindText() { kindBtn.text = "Kundenart: " + (when (kind) { "business" -> "Geschäftskunde (Unternehmer)"; "consumer" -> "Privatkunde (Verbraucher)"; else -> "nicht festgelegt" }) + "  ▾" }
+            fun kindText() { kindBtn.text = "Kundenart: " + (when (kind) { "business" -> "Geschäftskunde (Unternehmer)"; "consumer" -> "Privatkunde (Verbraucher)"; else -> "nicht festgelegt" }) + "  ▾ ändern" }
             kindText()
             kindBtn.setOnClickListener {
                 AlertDialog.Builder(this).setTitle("Kundenart")
@@ -1187,7 +1187,7 @@ class MainActivity : AppCompatActivity() {
         var pms = p.payMethods
         if (!isCompany) {
             val pmB = button("") { }
-            fun pmT() { pmB.text = "Zahlarten für diesen Kunden: " + (if (pms.isEmpty()) "wie im Unternehmen" else "${pms.size} gewählt") + "  ▾" }
+            fun pmT() { pmB.text = "Zahlarten für diesen Kunden: " + (if (pms.isEmpty()) "wie im Unternehmen" else "${pms.size} gewählt") + "  ▾ ändern" }
             pmT()
             pmB.setOnClickListener {
                 pickMethods("Zahlarten für diesen Kunden", if (pms.isEmpty()) allowedMethods(data.payMethods, emptyList()) else pms, "Wie im Unternehmen") { pms = it; pmT() }
@@ -1274,13 +1274,14 @@ class MainActivity : AppCompatActivity() {
                 text = "Kleinunternehmer (§ 19 UStG): keine Umsatzsteuer ausweisen"; setTextColor(INK); isChecked = data.kleinunternehmer
             }
             col.addView(klein, lp(12))
+            col.addView(tv("Zusatzangaben zu Kunden und Rechnungen", 15f, GOLD, true), lp(16))
             val objB = button("") { }
-            fun objText() { val n = data.objTypes.size + (if (data.vehicleMode) 1 else 0); objB.text = "Bezugsobjekte erfassen: " + (if (n == 0) "keine" else "$n gewählt") + "  ▾" }
+            fun objText() { val n = data.objTypes.size + (if (data.vehicleMode) 1 else 0); objB.text = "Gewählt: " + (if (n == 0) "keine" else "$n gewählt") + "  ▾ ändern" }
             objText()
             objB.setOnClickListener {
                 val names = (listOf("Fahrzeug (Kennzeichen, FIN, HSN/TSN, TÜV)") + Objekte.types.map { it.label }).toTypedArray()
                 val on = BooleanArray(names.size) { k -> if (k == 0) data.vehicleMode else Objekte.types[k - 1].id in data.objTypes }
-                AlertDialog.Builder(this).setTitle("Was betrifft deine Arbeit?")
+                AlertDialog.Builder(this).setTitle("Welche Zusatzangaben brauchst du?")
                     .setMultiChoiceItems(names, on) { _, k, c -> on[k] = c }
                     .setPositiveButton("OK") { _, _ ->
                         data.vehicleMode = on[0]
@@ -1289,7 +1290,7 @@ class MainActivity : AppCompatActivity() {
                     }.setNegativeButton("Abbrechen", null).show()
             }
             col.addView(objB, lp(8))
-            if (data.catalogName.isNotBlank()) col.addView(button("Empfohlene Angaben für meinen Katalog ergänzen") {
+            if (data.catalogName.isNotBlank()) col.addView(button("Empfehlung für meinen Katalog übernehmen") {
                 val name = data.catalogName
                 Toast.makeText(this, "Hole die Empfehlungen …", Toast.LENGTH_SHORT).show()
                 Thread {
@@ -1308,10 +1309,10 @@ class MainActivity : AppCompatActivity() {
                     }
                 }.start()
             }, lp(6))
-            col.addView(tv("Je Gewerbe schlägt die App passende Angaben vor, z. B. Fahrzeug, Mietobjekt, Haustier oder Pferd. Sie lassen sich beim Kunden und auf der Rechnung erfassen.", 12f, DIM), lp(2))
+            col.addView(tv("Hier legst du fest, was du zu Kunden und Rechnungen zusätzlich festhalten willst, z. B. Fahrzeug, Immobilie, Pferd, Trauerfall oder Schadensfall. Je Gewerbe schlägt die App passende Angaben vor. Du ergänzt sie beim Kunden und auf der Rechnung.", 12f, DIM), lp(2))
             col.addView(tv("Zahlart und Skonto (Standard für neue Rechnungen)", 15f, GOLD, true), lp(16))
             val pmBtn = button("") { }
-            fun pmText() { pmBtn.text = "Standard-Zahlart: " + payMethodName(data.payMethod) + "  ▾" }
+            fun pmText() { pmBtn.text = "Standard-Zahlart: " + payMethodName(data.payMethod) + "  ▾ ändern" }
             pmText()
             pmBtn.setOnClickListener {
                 AlertDialog.Builder(this).setTitle("Standard-Zahlart für neue Rechnungen")
@@ -1320,7 +1321,7 @@ class MainActivity : AppCompatActivity() {
             }
             col.addView(pmBtn, lp(12))
             val offBtn = button("") { }
-            fun offText() { offBtn.text = "Angebotene Zahlarten: " + (if (data.payMethods.isEmpty()) "alle" else "${data.payMethods.size} gewählt") + "  ▾" }
+            fun offText() { offBtn.text = "Angebotene Zahlarten: " + (if (data.payMethods.isEmpty()) "alle" else "${data.payMethods.size} gewählt") + "  ▾ ändern" }
             offText()
             offBtn.setOnClickListener {
                 pickMethods("Welche Zahlarten bietest du an?", data.payMethods) { data.payMethods = it; persist(); offText() }
