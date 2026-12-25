@@ -41,6 +41,20 @@ object PdfRender {
     }
 
     /** Zahlungserinnerung (level 1) oder Mahnung (level 2) zu einer überfälligen Rechnung, eine A4-Seite. */
+    /** Anrede: Ansprechpartner namentlich, sonst bei erkennbarer Privatperson deren Name, sonst die allgemeine Anrede. */
+    fun salutation(b: Party): String {
+        val person = b.contact.trim()
+        if (person.isNotBlank()) {
+            val m = Regex("""^(Herr|Frau)\s+(.+)$""").find(person)
+            return if (m != null) "Sehr geehrte${if (m.groupValues[1] == "Herr") "r" else ""} $person," else "Guten Tag $person,"
+        }
+        val n = b.name.trim(); val w = n.split(Regex("""\s+"""))
+        val looksPerson = b.kind == "consumer" || (b.kind != "business" && w.size in 2..4 && !n.contains(Regex("""[\d&@]""")) &&
+            w.all { Regex("""^\p{Lu}[\p{L}.\-]*$""").matches(it) } &&
+            !Regex("""(?i)\b(GmbH|UG|KG|AG|OHG|GbR|e\.K\.|eG|Co|Gesellschaft|Verein|Stadt|Gemeinde|Service|Handel|Bau|Technik)\b""").containsMatchIn(n))
+        return if (looksPerson) "Guten Tag $n," else "Sehr geehrte Damen und Herren,"
+    }
+
     fun renderReminder(inv: Invoice, logo: android.graphics.Bitmap?, sig: android.graphics.Bitmap?, level: Int, todayIso: String, deadlineIso: String, ratePct: Double, fee: Double): ByteArray {
         val doc = PdfDocument()
         val page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, 1).create())
@@ -48,7 +62,7 @@ object PdfRender {
         val ink = Paint().apply { color = Color.BLACK; textSize = 10.5f; isAntiAlias = true }
         val bold = Paint(ink).apply { typeface = Typeface.DEFAULT_BOLD }
         val small = Paint(ink).apply { textSize = 8f; color = Color.DKGRAY }
-        val title = Paint(bold).apply { textSize = 20f }
+        val title = Paint(bold).apply { textSize = 14f }
         val line = Paint().apply { color = Color.LTGRAY; strokeWidth = 0.7f }
         val right = Paint(ink).apply { textAlign = Paint.Align.RIGHT }
         val rightBold = Paint(bold).apply { textAlign = Paint.Align.RIGHT }
@@ -62,14 +76,14 @@ object PdfRender {
         cv.drawText(s.name, MR - bold.measureText(s.name), y, bold)
         val sl = "${s.street}, ${s.zip} ${s.city}"
         cv.drawText(sl, MR - ink.measureText(sl), y + 13, ink)
-        cv.drawText("${s.street} · ${s.zip} ${s.city}", ML, y + 50, small)
+        cv.drawText(listOf(s.name, s.street, "${s.zip} ${s.city}".trim()).filter { it.isNotBlank() }.joinToString(" · "), ML, y + 50, small)
         var by = y + 68
         for (l in listOf(b.name, b.street, "${b.zip} ${b.city}").filter { it.isNotBlank() }) { cv.drawText(l, ML, by, ink); by += 13f }
         cv.drawText(fmtDate(todayIso), MR - ink.measureText(fmtDate(todayIso)), y + 68, ink)
         y = by + 34
         val calc = reminderCalc(inv, todayIso, ratePct, fee)
         val head = reminderName(level) + " zur Rechnung ${inv.number}"
-        cv.drawText(head, ML, y, title); y += 28
+        cv.drawText(head, ML, y, title); y += 24
 
         fun para(text: String) {
             var cur = ""
@@ -80,7 +94,7 @@ object PdfRender {
             if (cur.isNotEmpty()) { cv.drawText(cur, ML, y, ink); y += 14f }
             y += 6
         }
-        para("Sehr geehrte Damen und Herren,")
+        para(salutation(b))
         val gross = totals(inv).gross
         para("zu unserer Rechnung Nr. ${inv.number} vom ${fmtDate(inv.date)} über ${money(gross)} € (fällig am ${fmtDate(inv.dueDate.ifBlank { inv.date })}) konnten wir bis heute keinen vollständigen Zahlungseingang feststellen.")
         if (level >= 3) para("Trotz unserer Zahlungserinnerung und Mahnung ist der Betrag weiterhin offen. Dies ist unsere letzte Mahnung. Wir fordern Sie auf, den unten genannten Gesamtbetrag bis zum ${fmtDate(deadlineIso)} zu begleichen. Nach fruchtlosem Ablauf der Frist werden wir die Forderung ohne weitere Ankündigung gerichtlich geltend machen oder einem Inkassounternehmen übergeben. Dadurch entstehen Ihnen weitere Kosten.")
@@ -106,7 +120,7 @@ object PdfRender {
         para(if (inv.seller.iban.isNotBlank()) "Bitte überweisen Sie den Betrag unter Angabe der Rechnungsnummer ${inv.number} auf das unten genannte Konto." else "Bitte zahlen Sie den Betrag unter Angabe der Rechnungsnummer ${inv.number}.")
         if (calc.fee.signum() > 0 || calc.interest.signum() > 0) para("Verzugszinsen und Pauschale beruhen auf § 288 BGB.")
         para("Mit freundlichen Grüßen")
-        if (inv.sign && sig != null) {
+        if (sig != null) {
             val sc = minOf(190f / sig.width, 46f / sig.height)
             cv.drawBitmap(sig, null, android.graphics.RectF(ML, y, ML + sig.width * sc, y + sig.height * sc), Paint(Paint.FILTER_BITMAP_FLAG))
             y += 50f
