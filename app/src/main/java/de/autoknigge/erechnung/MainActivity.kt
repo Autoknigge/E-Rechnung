@@ -400,8 +400,16 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ Hilfen für die Oberfläche
 
+    /** Feste Taste am unteren Rand (z. B. „Speichern“), damit man bei langen Formularen nicht bis ganz nach unten scrollen muss. */
+    private var stickyAction: Pair<String, () -> Unit>? = null
+    private fun sticky(col: LinearLayout) {
+        val b = col.getChildAt(col.childCount - 1) as? TextView ?: return
+        stickyAction = b.text.toString() to { b.performClick(); Unit }
+    }
+
     private fun show(title: String, back: (() -> Unit)?, build: (LinearLayout) -> Unit) {
         btnCount = 1
+        stickyAction = null
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -418,7 +426,16 @@ class MainActivity : AppCompatActivity() {
         }
         build(col)
         content.removeAllViews()
-        content.addView(scroll, MATCH, MATCH)
+        val sa = stickyAction
+        if (sa == null) content.addView(scroll, MATCH, MATCH)
+        else {
+            val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            wrap.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+            val bar = LinearLayout(this).apply { setPadding(dp(16), dp(6), dp(16), dp(8)); setBackgroundColor(Color.parseColor("#E6141414")) }
+            bar.addView(button(sa.first, true) { sa.second() }, LinearLayout.LayoutParams(MATCH, WRAP))
+            wrap.addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
+            content.addView(wrap, MATCH, MATCH)
+        }
     }
 
     private fun tv(s: String, size: Float = 15f, color: Int = INK, bold: Boolean = false) = TextView(this).apply {
@@ -1318,10 +1335,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun company() {
-        current = { company() }
-        backStack.add { home() }
-        show("Mein Unternehmen", { backStack.removeLastOrNull(); home() }) { col ->
+    private fun company(returnTo: (() -> Unit)? = null) {
+        current = { company(returnTo) }
+        backStack.add { (returnTo ?: { home() })() }
+        show("Mein Unternehmen", { backStack.removeLastOrNull(); (returnTo ?: { home() })() }) { col ->
             val read = partyForm(col, data.company, true)
             col.addView(tv("Firmenlogo (erscheint oben links auf der Rechnung)", 15f, GOLD, true), lp(16))
             val lb = Logo.load(this)
@@ -1412,9 +1429,9 @@ class MainActivity : AppCompatActivity() {
                 scaleType = android.widget.ImageView.ScaleType.FIT_START; setBackgroundColor(Color.WHITE); setPadding(dp(6), dp(6), dp(6), dp(6))
             }, LinearLayout.LayoutParams(WRAP, dp(80)).apply { topMargin = dp(6) })
             col.addView(button(if (sb != null) "Unterschrift neu zeichnen" else "Unterschrift zeichnen") {
-                keep(); drawSignature("Deine Unterschrift") { s -> data.signature = s; persist(); company() }
+                keep(); drawSignature("Deine Unterschrift") { s -> data.signature = s; persist(); company(returnTo) }
             }, lp(8))
-            if (sb != null) col.addView(button("Unterschrift entfernen") { keep(); data.signature = ""; persist(); company() }, lp(8))
+            if (sb != null) col.addView(button("Unterschrift entfernen") { keep(); data.signature = ""; persist(); company(returnTo) }, lp(8))
             val vatF = field(col, "Standard-Steuersatz für neue Positionen in % (z. B. 19)", dec(data.defaultVat), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
             val auto = CheckBox(this).apply {
                 text = "Neue Positionen automatisch im Katalog merken"; setTextColor(INK); isChecked = data.autoCatalog
@@ -1429,8 +1446,9 @@ class MainActivity : AppCompatActivity() {
                 data.kleinunternehmer = klein.isChecked
                 data.skontoPct = numOf(skP).coerceIn(0.0, 100.0)
                 data.skontoDays = skD.text.toString().toIntOrNull()?.takeIf { it in 1..365 } ?: 14
-                persist(); backStack.clear(); home()
+                persist(); backStack.clear(); (returnTo ?: { home() })()
             }, lp(18))
+            sticky(col)
         }
     }
 
@@ -1641,6 +1659,7 @@ class MainActivity : AppCompatActivity() {
                     .setNegativeButton("Nein, neuer Kunde") { _, _ -> data.customers.add(np); finish(np) }
                     .setNeutralButton("Abbrechen", null).show()
             }, lp(18))
+            sticky(col)
             col.addView(button("Im Telefonbuch speichern") {
                 val pc = read()
                 if (pc.name.isBlank()) { Toast.makeText(this, "Bitte einen Namen eintragen.", Toast.LENGTH_SHORT).show(); return@button }
@@ -1979,6 +1998,7 @@ class MainActivity : AppCompatActivity() {
                         .setPositiveButton("Trotzdem speichern") { _, _ -> save(c) }.setNegativeButton("Zurück", null).show()
                 else save(c)
             }, lp(18))
+            sticky(col)
         }
     }
 
@@ -2230,7 +2250,13 @@ class MainActivity : AppCompatActivity() {
                 pc.addView(tv(if (inv.offer) "Das fehlt noch für das Angebot:" else if (inv.cashSale) "Das fehlt noch für die Rechnung:" else "Das fehlt noch für eine gültige E-Rechnung:", 14f, BAD, true))
                 probs.forEach { pc.addView(tv("• $it", 14f, BAD), lp(3)) }
                 pc.addView(button(docName(inv) + " bearbeiten", true) { backStack.clear(); editInvoice(inv, false) }, lp(10))
-                pc.addView(button("Mein Unternehmen ergänzen") { company() }, lp(8))
+                pc.addView(button("Mein Unternehmen ergänzen") {
+                    company {
+                        val k = data.invoices.indexOfFirst { it.id == inv.id }
+                        if (k >= 0 && !data.invoices[k].exported) { data.invoices[k] = data.invoices[k].copy(seller = data.company); persist() }
+                        viewInvoice(data.invoices.getOrElse(k) { inv })
+                    }
+                }, lp(8))
             } else if (inv.receipt) {
                 col.addView(tv("Quittung: bestätigt die Zahlung, keine Rechnung im Sinne des § 14 UStG. Nur als PDF.", 14f, GOOD), lp(10))
                 col.addView(button("Quittung als PDF senden", true) { export(inv, null) }, lp(10))
