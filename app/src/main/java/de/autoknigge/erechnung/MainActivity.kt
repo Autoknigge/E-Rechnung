@@ -1706,9 +1706,12 @@ class MainActivity : AppCompatActivity() {
         current = { editInvoice(inv, isNew) }
         backStack.add { home() }
         val decimal = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        var draftSaver: (() -> Unit)? = null
         show(docName(inv) + (if (isNew) " neu" else " bearbeiten"), {
-            AlertDialog.Builder(this).setMessage("Ohne Speichern verlassen?")
-                .setPositiveButton("Verlassen") { _, _ -> backStack.clear(); home() }.setNegativeButton("Bleiben", null).show()
+            AlertDialog.Builder(this).setMessage("Den Entwurf speichern?")
+                .setPositiveButton("Als Entwurf speichern") { _, _ -> draftSaver?.invoke() }
+                .setNeutralButton("Verwerfen") { _, _ -> backStack.clear(); home() }
+                .setNegativeButton("Bleiben", null).show()
         }) { col ->
             val cc = card(col)
             cc.addView(tv("Kunde", 12f, DIM))
@@ -1990,6 +1993,14 @@ class MainActivity : AppCompatActivity() {
                 rememberVehicle(withDue); rememberObjs(withDue)
                 persist(); backStack.clear(); viewInvoice(withDue)
             }
+            draftSaver = {
+                val c = collect()
+                val i = data.invoices.indexOfFirst { it.id == c.id }
+                if (i >= 0) data.invoices[i] = c else data.invoices.add(c)
+                data.freeNumbers.remove(c.number)
+                persist(); backStack.clear()
+                Toast.makeText(this, "Entwurf gespeichert.", Toast.LENGTH_SHORT).show(); home()
+            }
             col.addView(button("Weiter: Prüfen und senden", true) {
                 val c = collect()
                 if (c.date.isBlank()) { Toast.makeText(this, "Bitte ein gültiges Datum wählen.", Toast.LENGTH_SHORT).show(); return@button }
@@ -1999,6 +2010,7 @@ class MainActivity : AppCompatActivity() {
                 else save(c)
             }, lp(18))
             sticky(col)
+            col.addView(button("Entwurf speichern und später weitermachen") { draftSaver?.invoke() }, lp(10))
         }
     }
 
