@@ -1211,6 +1211,13 @@ class MainActivity : AppCompatActivity() {
         } else {
             leit = field(col, "Leitweg-ID / Käuferreferenz (bei Behörden Pflicht)", p.leitweg)
         }
+        var discE: EditText? = null
+        var rateE: EditText? = null
+        if (!isCompany) {
+            col.addView(tv("Vereinbarte Konditionen (werden in neue Angebote und Rechnungen übernommen, dort jederzeit änderbar)", 12f, DIM), lp(10))
+            discE = field(col, "Rabatt auf die Gesamtsumme in % (leer = keiner)", if (p.discountPct > 0.0) dec(p.discountPct) else "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            rateE = field(col, "Stundensatz netto in € (leer = Katalogpreis)", if (p.hourlyRate > 0.0) dec(p.hourlyRate) else "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        }
         // Briefbogen / Visitenkarte / Rechnung einlesen und die Felder selbstständig füllen
         fun put(e: EditText?, v: String) { if (e != null && v.isNotBlank()) e.setText(v) }
         val applyScan: (Party) -> Unit = { q ->
@@ -1243,7 +1250,8 @@ class MainActivity : AppCompatActivity() {
                 vatId = vat.text.toString().replace(" ", "").trim(), taxNo = tax?.text?.toString()?.trim() ?: "",
                 email = mail.text.toString().trim(), phone = phone.text.toString().trim(), mobile = mobile.text.toString().trim(),
                 iban = iban?.text?.toString()?.replace(" ", "")?.trim() ?: "", bic = bic?.text?.toString()?.trim() ?: "",
-                bank = bank?.text?.toString()?.trim() ?: "", leitweg = leit?.text?.toString()?.trim() ?: "", kind = kind, payMethods = pms
+                bank = bank?.text?.toString()?.trim() ?: "", leitweg = leit?.text?.toString()?.trim() ?: "", kind = kind, payMethods = pms,
+                discountPct = (discE?.text?.toString()?.replace(',', '.')?.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0), hourlyRate = (rateE?.text?.toString()?.replace(',', '.')?.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
             )
         }
     }
@@ -1735,7 +1743,9 @@ class MainActivity : AppCompatActivity() {
                 }
             }, lp(8))
             btnBox.addView(button("＋ Aus Katalog") {
-                chooseFromCatalog { base ->
+                chooseFromCatalog { base0 ->
+                    val rate = (customerOf(inv.buyer)?.hourlyRate ?: 0.0).takeIf { it > 0.0 } ?: inv.buyer.hourlyRate
+                    val base = if (base0.unit == "HUR" && rate > 0.0) base0.copy(price = rate) else base0
                     editPosition(if (klein.isChecked) base.copy(vat = 0.0) else base) { np ->
                         inv = collect()
                         if (np != null) inv = inv.copy(positions = inv.positions + np)
@@ -1750,7 +1760,7 @@ class MainActivity : AppCompatActivity() {
                 chooseCustomer { cu ->
                     val ok = allowedMethods(data.payMethods, cu.payMethods)
                     val cur = collect()
-                    inv = cur.copy(buyer = cu, buyerRef = cur.buyerRef.ifBlank { cu.leitweg }, payMethod = if (cur.payMethod in ok || cur.credit) cur.payMethod else ok.first())
+                    inv = cur.copy(buyer = cu, discountPct = if (cur.discountPct == 0.0 && cu.discountPct > 0.0) cu.discountPct else cur.discountPct, buyerRef = cur.buyerRef.ifBlank { cu.leitweg }, payMethod = if (cur.payMethod in ok || cur.credit) cur.payMethod else ok.first())
                     editInvoiceKeep(inv, isNew)
                 }
             }
@@ -1762,7 +1772,7 @@ class MainActivity : AppCompatActivity() {
                         val cu = ex ?: h.also { data.customers.add(it); persist() }
                         val ok = allowedMethods(data.payMethods, cu.payMethods)
                         val cur = collect()
-                        inv = cur.copy(buyer = cu, buyerRef = cur.buyerRef.ifBlank { cu.leitweg }, payMethod = if (cur.payMethod in ok || cur.credit) cur.payMethod else ok.first())
+                        inv = cur.copy(buyer = cu, discountPct = if (cur.discountPct == 0.0 && cu.discountPct > 0.0) cu.discountPct else cur.discountPct, buyerRef = cur.buyerRef.ifBlank { cu.leitweg }, payMethod = if (cur.payMethod in ok || cur.credit) cur.payMethod else ok.first())
                         editInvoiceKeep(inv, isNew)
                     }
                     .setNegativeButton("Nein", null).show()

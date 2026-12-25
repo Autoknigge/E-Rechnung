@@ -29,7 +29,11 @@ data class Party(
     /** Nur bei Kunden: gespeicherte Fahrzeuge (Kfz-Bereich) */
     val vehicles: List<Vehicle> = emptyList(),
     /** Nur bei Kunden: weitere Bezugsobjekte (Immobilie, Haustier, Pferd, Anlage …) */
-    val objs: List<Obj> = emptyList()
+    val objs: List<Obj> = emptyList(),
+    /** Nur bei Kunden: fester Rabatt auf die Gesamtsumme in % (0 = keiner), wird in neue Belege übernommen */
+    val discountPct: Double = 0.0,
+    /** Nur bei Kunden: vereinbarter Stundensatz netto (0 = Katalogpreis), gilt für Katalogpositionen in Stunden */
+    val hourlyRate: Double = 0.0
 )
 
 /** Fahrzeug eines Kunden: Kennzeichen, FIN, Hersteller/Typ, Erstzulassung, HSN/TSN, nächste HU (TÜV). */

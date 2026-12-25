@@ -90,6 +90,8 @@ object Store {
         put("country", p.country); put("vatId", p.vatId); put("taxNo", p.taxNo); put("email", p.email); put("phone", p.phone); put("mobile", p.mobile)
         put("iban", p.iban); put("bic", p.bic); put("bank", p.bank); put("leitweg", p.leitweg); put("kind", p.kind); put("payMethods", JSONArray().apply { p.payMethods.forEach { m -> put(m) } })
         put("objs", objsToJson(p.objs))
+        if (p.discountPct > 0.0) put("discountPct", p.discountPct)
+        if (p.hourlyRate > 0.0) put("hourlyRate", p.hourlyRate)
         put("vehicles", JSONArray().apply { p.vehicles.forEach { v -> put(JSONObject().put("plate", v.plate).put("fin", v.fin).put("make", v.make).put("ez", v.ez).put("hsn", v.hsn).put("tsn", v.tsn).put("hu", v.hu)) } })
     }
 
@@ -100,6 +102,7 @@ object Store {
         bic = o.optString("bic"), bank = o.optString("bank"), leitweg = o.optString("leitweg"), kind = o.optString("kind"),
         payMethods = (o.optJSONArray("payMethods") ?: JSONArray()).let { a -> (0 until a.length()).map { k -> a.optString(k) } },
         objs = objsFrom(o.optJSONArray("objs")),
+        discountPct = o.optDouble("discountPct", 0.0).let { if (it.isNaN()) 0.0 else it }, hourlyRate = o.optDouble("hourlyRate", 0.0).let { if (it.isNaN()) 0.0 else it },
         vehicles = (o.optJSONArray("vehicles") ?: JSONArray()).let { a -> (0 until a.length()).map { k -> a.optJSONObject(k)?.let { j -> Vehicle(j.optString("plate"), j.optString("fin"), j.optString("make"), j.optString("ez"), j.optString("hsn"), j.optString("tsn"), j.optString("hu")) } ?: Vehicle() } }
     )
 
