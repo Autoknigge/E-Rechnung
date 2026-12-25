@@ -72,7 +72,65 @@ object Objekte {
             ObjField("bdat", "Beisetzung: Datum und Uhrzeit"),
             ObjField("fried", "Friedhof", intern = true),
             ObjField("grab", "Grabstelle / Grabart (z. B. Wahlgrab, Urnengrab)", intern = true),
-            ObjField("hin", "Wünsche der Familie / Hinweise", intern = true)))
+            ObjField("hin", "Wünsche der Familie / Hinweise", intern = true))),
+        ObjType("schaden", "Schadensfall / Versicherung", "Schadensfälle und Versicherungsfälle", listOf(
+            ObjField("snr", "Schadennummer / Vorgangsnummer"),
+            ObjField("vers", "Versicherung"),
+            ObjField("vnr", "Versicherungsnummer / Police", intern = true),
+            ObjField("sdat", "Schadentag (TT.MM.JJJJ)"),
+            ObjField("art", "Art des Schadens (z. B. Wasser, Sturm, Unfall, Brand)", intern = true),
+            ObjField("ort", "Schadenort / Anschrift", intern = true),
+            ObjField("sb", "Sachbearbeiter und Telefon", intern = true),
+            ObjField("sbet", "Selbstbeteiligung (€)", intern = true),
+            ObjField("gegner", "Unfallgegner / Verursacher", intern = true),
+            ObjField("kz", "Kennzeichen / Objekt", intern = true),
+            ObjField("hin", "Hinweis", intern = true))),
+        ObjType("mandat", "Mandat / Akte", "Mandate und Akten", listOf(
+            ObjField("az", "Aktenzeichen / Mandatsnummer"),
+            ObjField("art", "Mandatsart / Sache (z. B. Betreuung, Vertrag, Steuer)"),
+            ObjField("gericht", "Gericht / Behörde / Amt", intern = true),
+            ObjField("gaz", "Gerichtliches Aktenzeichen", intern = true),
+            ObjField("gegner", "Gegenseite / Beteiligte", intern = true),
+            ObjField("beginn", "Beginn (TT.MM.JJJJ)", intern = true),
+            ObjField("frist", "Nächste Frist / Termin (TT.MM.JJJJ)", intern = true),
+            ObjField("hin", "Hinweis", intern = true))),
+        ObjType("fahrt", "Fahrt / Transport / Umzug", "Fahrten, Transporte und Umzüge", listOf(
+            ObjField("von", "Abholort / Beladestelle"),
+            ObjField("nach", "Zielort / Entladestelle"),
+            ObjField("datum", "Datum und Uhrzeit"),
+            ObjField("km", "Strecke (km)", intern = true),
+            ObjField("fracht", "Ladung / Personenzahl / Tiere", intern = true),
+            ObjField("etage", "Etage / Zugang / Aufzug (Be- und Entladestelle)", intern = true),
+            ObjField("fzg", "Fahrzeug / Fahrer", intern = true),
+            ObjField("kont", "Ansprechpartner vor Ort und Telefon", intern = true),
+            ObjField("hin", "Hinweis", intern = true))),
+        ObjType("reise", "Reise / Buchung", "Reisen und Buchungen", listOf(
+            ObjField("ziel", "Reiseziel / Leistung"),
+            ObjField("von", "Beginn (TT.MM.JJJJ)"),
+            ObjField("bis", "Ende (TT.MM.JJJJ)"),
+            ObjField("bnr", "Buchungsnummer"),
+            ObjField("anz", "Teilnehmer (Anzahl)", intern = true),
+            ObjField("namen", "Namen der Teilnehmer", intern = true),
+            ObjField("veranst", "Veranstalter / Anbieter", intern = true),
+            ObjField("hin", "Hinweis", intern = true))),
+        ObjType("foerderung", "Förderantrag", "Förderanträge", listOf(
+            ObjField("prog", "Förderprogramm (z. B. BEG, BAFA, KfW)"),
+            ObjField("antrag", "Antragsnummer / Vorhabennummer"),
+            ObjField("stelle", "Bewilligungsstelle", intern = true),
+            ObjField("summe", "Fördersumme / Zuschuss (€)", intern = true),
+            ObjField("bdat", "Bewilligung vom (TT.MM.JJJJ)", intern = true),
+            ObjField("objekt", "Vorhaben / Standort", intern = true),
+            ObjField("hin", "Hinweis", intern = true))),
+        ObjType("patient", "Patient / Kasse / Verordnung", "Patienten mit Kasse oder Verordnung", listOf(
+            ObjField("name", "Name"),
+            ObjField("geb", "Geburtsdatum (TT.MM.JJJJ)", intern = true),
+            ObjField("kasse", "Krankenkasse / Kostenträger", intern = true),
+            ObjField("vnr", "Versichertennummer", intern = true),
+            ObjField("pflege", "Pflegegrad", intern = true),
+            ObjField("verord", "Verordnung vom (TT.MM.JJJJ)"),
+            ObjField("arzt", "Verordnender Arzt / Praxis", intern = true),
+            ObjField("diag", "Diagnose / Indikation (nur wenn nötig)", intern = true),
+            ObjField("hin", "Hinweis", intern = true)))
     )
 
     fun type(id: String): ObjType? = types.firstOrNull { it.id == id }
@@ -90,7 +148,7 @@ object Objekte {
         val t = type(o.type) ?: return ""
         val parts = t.fields.filter { !it.intern }.mapNotNull { fd ->
             val v = o.f[fd.key]?.trim().orEmpty()
-            if (v.isEmpty()) null else if (fd.key == "name" || fd.key == "bez") v else fd.label.substringBefore(" (").substringBefore(":") + " " + v
+            if (v.isEmpty()) null else if (fd.key == "name" || fd.key == "bez") v else fd.label.substringBefore(" (").substringBefore(":").substringBefore(" /") + " " + v
         }
         return if (parts.isEmpty()) "" else t.label.substringBefore(" /").substringBefore(" (") + ": " + parts.joinToString(", ")
     }
