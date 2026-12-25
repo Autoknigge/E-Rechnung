@@ -92,8 +92,8 @@ object Pro {
         // Produktpreise
         fun query(id: String, type: String, set: (ProductDetails) -> Unit) {
             c.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(listOf(
-                QueryProductDetailsParams.Product.newBuilder().setProductId(id).setProductType(type).build())).build()) { r, list ->
-                if (r.responseCode == BillingClient.BillingResponseCode.OK) list.firstOrNull()?.let(set)
+                QueryProductDetailsParams.Product.newBuilder().setProductId(id).setProductType(type).build())).build()) { r, res ->
+                if (r.responseCode == BillingClient.BillingResponseCode.OK) res.productDetailsList.firstOrNull()?.let(set)
             }
         }
         query(SUB_ID, BillingClient.ProductType.SUBS) { subDetails = it }
