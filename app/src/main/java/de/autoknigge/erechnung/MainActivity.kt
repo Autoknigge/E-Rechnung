@@ -599,10 +599,10 @@ class MainActivity : AppCompatActivity() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(row, lp(18))
             row.addView(button("Kunden") { customers() })
-            row.addView(button("Mein Unternehmen") { company() }, lp(8))
-            row.addView(button("Mein Katalog") { catalog() }, lp(8))
             row.addView(button("Archiv und Sicherung") { archive() }, lp(8))
             row.addView(button("E-Rechnung lesen (XML oder PDF)") { try { xmlPicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
+            row.addView(button("Mein Unternehmen") { company() }, lp(8))
+            row.addView(button("Mein Katalog") { catalog() }, lp(8))
             row.addView(button("Info") { info() }, lp(8))
             col.addView(tv("Eine Idee von autoknigge.de", 13f, DIM).apply {
                 setOnClickListener { Ui.openUrl(this@MainActivity, URL_HOME) }; gravity = Gravity.CENTER
