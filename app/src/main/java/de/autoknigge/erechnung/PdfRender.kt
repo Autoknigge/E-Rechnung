@@ -240,8 +240,8 @@ object PdfRender {
         fun tableHead(cv: Canvas) {
             cv.drawText("Pos", ML, y, bold); cv.drawText("Beschreibung", ML + 28, y, bold)
             if (gross) {
-                cv.drawText("Menge", 322f, y, rightBold); cv.drawText("Einzel netto", 385f, y, rightBold)
-                cv.drawText("USt", 418f, y, rightBold); cv.drawText("Netto", 475f, y, rightBold); cv.drawText("Brutto", MR, y, rightBold)
+                cv.drawText("Menge", 298f, y, rightBold); cv.drawText("Einzel netto", 372f, y, rightBold)
+                cv.drawText("USt", 412f, y, rightBold); cv.drawText("Netto", 482f, y, rightBold); cv.drawText("Brutto", MR, y, rightBold)
             } else {
             cv.drawText("Menge", 370f, y, rightBold); cv.drawText("Einzelpreis", 440f, y, rightBold)
             cv.drawText("USt", 480f, y, rightBold); cv.drawText("Gesamt", MR, y, rightBold)
@@ -261,14 +261,14 @@ object PdfRender {
             val lines = mutableListOf<String>()
             for (w in words) {
                 val test = if (lineTxt.isEmpty()) w else "$lineTxt $w"
-                if (ink.measureText(test) > (if (gross) 185f else 250f) && lineTxt.isNotEmpty()) { lines += lineTxt; lineTxt = w } else lineTxt = test
+                if (ink.measureText(test) > (if (gross) 160f else 250f) && lineTxt.isNotEmpty()) { lines += lineTxt; lineTxt = w } else lineTxt = test
             }
             if (lineTxt.isNotEmpty()) lines += lineTxt
             if (gross) {
-                cv.drawText("${qtyText(p.qty)} ${unitName(p.unit)}", 322f, y, right)
-                cv.drawText(money(bd(p.price)), 385f, y, right)
-                cv.drawText(if (inv.kleinunternehmer) "–" else "${qtyText(p.vat)} %", 418f, y, right)
-                cv.drawText(money(lineTotal(p)), 475f, y, right)
+                cv.drawText("${qtyText(p.qty)} ${unitName(p.unit)}", 298f, y, right)
+                cv.drawText(money(bd(p.price)), 372f, y, right)
+                cv.drawText(if (inv.kleinunternehmer) "–" else "${qtyText(p.vat)} %", 412f, y, right)
+                cv.drawText(money(lineTotal(p)), 482f, y, right)
                 cv.drawText(money(lineGross(p, inv.kleinunternehmer)), MR, y, right)
             } else {
             cv.drawText("${qtyText(p.qty)} ${unitName(p.unit)}", 370f, y, right)
