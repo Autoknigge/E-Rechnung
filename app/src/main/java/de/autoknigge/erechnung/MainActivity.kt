@@ -2683,7 +2683,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setBackupPassword(done: () -> Unit) {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
-        box.addView(tv("Mit diesem Passwort wird deine Sicherungsdatei verschlüsselt. Merke es dir gut: Es gibt keine Möglichkeit, es zurückzusetzen. Ohne Passwort ist die Sicherung nicht mehr lesbar, für niemanden. Schreibe es dir zum Beispiel auf und bewahre es getrennt vom Handy auf.", 13f, BAD), lp(0, 8))
+        box.addView(tv("WICHTIG: Schreib dir dieses Passwort auf Papier auf! Der Fingerabdruck ersetzt es nicht. Nach einer Neuinstallation oder auf einem neuen Handy brauchst du es, sonst ist die Sicherung für immer unlesbar. Mit diesem Passwort wird deine Sicherungsdatei verschlüsselt. Merke es dir gut: Es gibt keine Möglichkeit, es zurückzusetzen. Ohne Passwort ist die Sicherung nicht mehr lesbar, für niemanden. Schreibe es dir zum Beispiel auf und bewahre es getrennt vom Handy auf.", 13f, BAD), lp(0, 8))
         val p1 = passwordField("Passwort (mindestens 8 Zeichen)")
         val p2 = passwordField("Passwort wiederholen")
         box.addView(p1); box.addView(p2, lp(6))
@@ -2906,6 +2906,15 @@ class MainActivity : AppCompatActivity() {
                 c.addView(gate, lp(8))
             }
             c.addView(button("Passwort ändern") { setBackupPassword { archive() } }, lp(10))
+            c.addView(button("Sicherungs-Passwort anzeigen") {
+                fun zeigen() {
+                    val pw = Vault.get(this)
+                    AlertDialog.Builder(this).setTitle("Sicherungs-Passwort")
+                        .setMessage(if (pw == null) "Auf diesem Handy ist kein Passwort mehr gespeichert. Lege über „Passwort ändern“ ein neues fest." else "Dein Passwort:\n\n$pw\n\nSchreib es auf Papier und bewahre es sicher auf. Nach einer Neuinstallation oder auf einem neuen Handy brauchst du es. Der Fingerabdruck ersetzt es nicht.")
+                        .setPositiveButton("OK", null).show()
+                }
+                if (AppLock.deviceAuthAvailable(this)) AppLock.authenticate(this, "Passwort anzeigen", "Fingerabdruck oder Gerätesperre bestätigen", { zeigen() }) else zeigen()
+            }, lp(8))
         }
         c.addView(button("Aus Sicherung wiederherstellen") { try { restorePicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
     }
