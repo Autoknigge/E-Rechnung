@@ -144,48 +144,58 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    /** Ein Unternehmen nutzt nur einen Katalog: ist schon ein anderer geladen, wird gefragt, ob er ersetzt werden soll. */
-    private fun useCatalog(items: List<CatItem>, name: String, after: () -> Unit) {
-        val old = data.catalogName
-        if (data.catalog.isEmpty() || old == name) {
-            data.catalogName = name; applyCatalogTypes()
-            mergeCatalog(items, name); after(); return
+    /** Gemerkte Preise und eigene Einträge für diesen Katalog anbieten (früher benutzt, dann gewechselt oder gelöscht). */
+    private fun offerMerker(name: String, id: String, after: () -> Unit) {
+        val saved = Merker.find(data.catalogMerker, name, id)
+        if (saved == null) { after(); return }
+        AlertDialog.Builder(this).setTitle("Frühere Preise einspielen?")
+            .setMessage("Für „$name“ hast du schon einmal Preise und eigene Einträge gespeichert (${saved.size} Positionen). Sollen sie wieder eingespielt werden? Schon eingetragene Preise im Katalog bleiben dabei unverändert.")
+            .setPositiveButton("Ja, einspielen") { _, _ ->
+                val (p, o) = Merker.carry(data.catalog, saved, true)
+                assignNumbers(data.catalog); persist()
+                Toast.makeText(this, "Eingespielt: $p Preise, $o eigene Einträge", Toast.LENGTH_LONG).show()
+                after()
+            }
+            .setNegativeButton("Nein") { _, _ -> after() }
+            .setOnCancelListener { after() }
+            .show()
+    }
+
+    /** Merkt Individuelles des aktuellen Katalogs, bevor er ersetzt oder gelöscht wird. */
+    private fun rememberCatalog() {
+        if (data.catalog.isEmpty()) return
+        Merker.save(data.catalogMerker, data.catalogName, data.catalogId, data.catalog)
+    }
+
+    /** Ein Unternehmen nutzt nur einen Katalog: ist schon ein anderer geladen, wird gefragt. Preise und eigene Einträge werden gemerkt. */
+    private fun useCatalog(items: List<CatItem>, name: String, id: String = "", after: () -> Unit) {
+        val sameCat = data.catalog.isNotEmpty() && (data.catalogName.equals(name, true) || (id.isNotBlank() && data.catalogId == id))
+        if (data.catalog.isEmpty() || sameCat) {
+            data.catalogName = name; if (id.isNotBlank()) data.catalogId = id; applyCatalogTypes()
+            mergeCatalog(items, name)
+            if (sameCat) after() else offerMerker(name, id, after)
+            return
         }
+        val old = data.catalogName
         val oldName = if (old.isBlank()) "ein anderer Katalog" else "„$old“"
         val keep = data.catalog.toList()
-        fun numOk(n: String) = n.isNotBlank() && n.all { ch -> ch.isDigit() }
-        val oldNrCount = keep.filter { numOk(it.nr) }.groupingBy { it.nr }.eachCount()
-        val newNrCount = items.filter { numOk(it.nr) }.groupingBy { it.nr }.eachCount()
-        val newTexts = items.map { it.text }.toHashSet()
-        val priced = keep.filter { it.price != 0.0 }
-        val prevText = priced.count { it.text in newTexts }
-        val prevNr = priced.count { it.text !in newTexts && numOk(it.nr) && oldNrCount[it.nr] == 1 && newNrCount[it.nr] == 1 }
+        val (prevText, prevNr) = Merker.preview(keep, items)
         fun replace(carry: Boolean) {
-            data.catalog.clear(); data.catalogName = name; applyCatalogTypes()
+            rememberCatalog()
+            data.catalog.clear(); data.catalogName = name; data.catalogId = id; applyCatalogTypes()
             mergeCatalog(items, name)
             if (carry) {
-                val byText = HashMap<String, Int>()
-                val byNr = HashMap<String, Int>()
-                data.catalog.forEachIndexed { i, c -> byText.putIfAbsent(c.text, i); if (numOk(c.nr) && newNrCount[c.nr] == 1) byNr.putIfAbsent(c.nr, i) }
-                var prices = 0; var own = 0
-                for (o in keep) {
-                    val hit = byText[o.text] ?: (if (numOk(o.nr) && oldNrCount[o.nr] == 1) byNr[o.nr] else null)
-                    if (hit != null) {
-                        if (o.price != 0.0) { data.catalog[hit] = data.catalog[hit].copy(price = o.price, unit = o.unit, vat = o.vat); prices++ }
-                    } else if (o.price != 0.0 || o.cat.trim().startsWith("950")) {
-                        data.catalog.add(o.copy(cat = "950 Eigene Positionen", nr = "")); own++
-                    }
-                }
-                assignNumbers(data.catalog)
+                val (prices, own) = Merker.carry(data.catalog, keep, false)
+                assignNumbers(data.catalog); persist()
                 Toast.makeText(this, "Übernommen: $prices Preise, $own eigene Einträge", Toast.LENGTH_LONG).show()
             }
-            after()
+            offerMerker(name, id, after)
         }
         AlertDialog.Builder(this).setTitle("Katalog wechseln")
             .setMessage("Geladen ist schon $oldName mit ${data.catalog.size} Einträgen. Ein Unternehmen sollte nur einen Katalog nutzen, damit alle Positionen auf der Rechnung im selben Nummernsystem stehen.\n\n" +
-                "Soll er durch „$name“ ersetzt werden? Deine Rechnungen bleiben unverändert.\n\n" +
-                "„Mit meinen Preisen“: Eingetragene Preise, Einheiten und Steuersätze werden übernommen, wenn die Bezeichnung oder die Artikelnummer im neuen Katalog gleich ist. Bei dir wären das $prevText Preise nach Bezeichnung und $prevNr nach Nummer. Die Nummer gilt nur als gleiche Leistung, wenn der neue Katalog dieselbe Nummerierung nutzt (z. B. eine neue Fassung desselben Katalogs). Bei einem Katalog für ein anderes Gewerbe lieber „Ohne Übernahme“ wählen. Eigene Einträge und Positionen mit Preis, die es dort nicht gibt, kommen in die Gruppe „950 Eigene Positionen“. Deine Pakete bleiben immer erhalten.\n\n" +
-                "„Ohne Übernahme“: Der neue Katalog kommt unverändert, Preise und eigene Einträge des alten gehen verloren.")
+                "Soll er durch „$name“ ersetzt werden? Deine Rechnungen und Pakete bleiben unverändert. Deine Preise und eigenen Einträge im bisherigen Katalog werden gemerkt. Wählst du ihn später wieder, kannst du sie einspielen.\n\n" +
+                "„Mit meinen Preisen“: Eingetragene Preise, Einheiten und Steuersätze kommen in den neuen Katalog, wenn die Bezeichnung oder die Artikelnummer gleich ist. Bei dir wären das $prevText Preise nach Bezeichnung und $prevNr nach Nummer. Die Nummer gilt nur dann als gleiche Leistung, wenn der neue Katalog dieselbe Nummerierung nutzt (z. B. eine neue Fassung desselben Katalogs). Bei einem Katalog für ein anderes Gewerbe lieber „Ohne Übernahme“ wählen. Eigene Einträge und Positionen mit Preis, die es dort nicht gibt, kommen in „950 Eigene Positionen“.\n\n" +
+                "„Ohne Übernahme“: Der neue Katalog kommt unverändert.")
             .setPositiveButton("Mit meinen Preisen") { _, _ -> replace(true) }
             .setNeutralButton("Ohne Übernahme") { _, _ -> replace(false) }
             .setNegativeButton("Abbrechen", null).show()
@@ -887,7 +897,8 @@ class MainActivity : AppCompatActivity() {
         current = { catalogOverview(list) }
         backStack.clear(); backStack.add { home() }
         show("Katalog-Vorlagen", { backStack.clear(); home() }) { col ->
-            if (data.catalog.isNotEmpty()) col.addView(tv("Für dieses Unternehmen ist „${data.catalogName.ifBlank { "ein eigener Katalog" }}“ geladen (${data.catalog.size} Einträge). Wählst du einen anderen, fragt die App, ob deine Preise und eigenen Einträge übernommen werden sollen.", 13f, GOLD), lp(4, 6))
+            if (data.catalog.isNotEmpty()) col.addView(tv("Für dieses Unternehmen ist „${data.catalogName.ifBlank { "ein eigener Katalog" }}“ geladen (${data.catalog.size} Einträge). Wählst du einen anderen, fragt die App, ob deine Preise und eigenen Einträge übernommen werden sollen. Sie werden außerdem gemerkt, falls du später zurückwechselst.", 13f, GOLD), lp(4, 6))
+            col.addView(tv("Die Kataloge enthalten keine Preise. Preise, Einheiten und Steuersätze trägst und prüfst du selbst.", 12f, DIM), lp(2, 6))
             if (list == null) {
                 col.addView(tv("Liste wird geladen …", 14f, DIM), lp(8))
                 Thread {
@@ -949,7 +960,7 @@ class MainActivity : AppCompatActivity() {
                     val groups = parsed.second.groupBy { it.cat }
                     info.text = "${parsed.second.size} Positionen in ${groups.size} Rubriken. Tippe eine Rubrik an, um ihre Positionen zu sehen."
                     col.addView(button("Diesen Katalog verwenden", true) {
-                        useCatalog(parsed.second, parsed.first) { backStack.clear(); catalog() }
+                        useCatalog(parsed.second, parsed.first, e.optString("datei").removeSuffix(".json")) { backStack.clear(); catalog() }
                     }, lp(10))
                     for ((cat, items) in groups) {
                         val c = card(col, 8)
@@ -960,7 +971,7 @@ class MainActivity : AppCompatActivity() {
                         c.setOnClickListener { body.visibility = if (body.visibility == View.GONE) View.VISIBLE else View.GONE }
                     }
                     col.addView(button("Diesen Katalog verwenden", true) {
-                        useCatalog(parsed.second, parsed.first) { backStack.clear(); catalog() }
+                        useCatalog(parsed.second, parsed.first, e.optString("datei").removeSuffix(".json")) { backStack.clear(); catalog() }
                     }, lp(14))
                 }
             }.start()
@@ -993,7 +1004,7 @@ class MainActivity : AppCompatActivity() {
             val types = txt?.let { Store.catalogTypes(it) }
             runOnUiThread {
                 if (parsed == null || parsed.second.isEmpty()) Toast.makeText(this, "Download fehlgeschlagen.", Toast.LENGTH_LONG).show()
-                else { pendingTypes = types; useCatalog(parsed.second, parsed.first) { catalog() } }
+                else { pendingTypes = types; useCatalog(parsed.second, parsed.first, file.removeSuffix(".json")) { catalog() } }
             }
         }.start()
     }
@@ -1120,8 +1131,8 @@ class MainActivity : AppCompatActivity() {
             }, lp(8))
             if (have) mg.addView(button("Steuersatz im ganzen Katalog ändern") { changeCatalogVat() }, lp(8))
             if (have) mg.addView(button("Ganzen Katalog löschen") {
-                AlertDialog.Builder(this).setMessage("Alle ${data.catalog.size} Katalogeinträge löschen? Deine Rechnungen bleiben unverändert.")
-                    .setPositiveButton("Löschen") { _, _ -> data.catalog.clear(); data.catalogName = ""; getSharedPreferences("katalog", MODE_PRIVATE).edit().remove("name" + Profiles.suffix(Profiles.active(this))).apply(); persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
+                AlertDialog.Builder(this).setMessage("Alle ${data.catalog.size} Katalogeinträge löschen? Deine Rechnungen und Pakete bleiben unverändert. Deine Preise und eigenen Einträge werden gemerkt und können beim nächsten Laden dieses Katalogs wieder eingespielt werden.")
+                    .setPositiveButton("Löschen") { _, _ -> rememberCatalog(); data.catalog.clear(); data.catalogName = ""; data.catalogId = ""; getSharedPreferences("katalog", MODE_PRIVATE).edit().remove("name" + Profiles.suffix(Profiles.active(this))).apply(); persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
             }, lp(8))
             col.addView(tv("${data.catalog.size} Einträge", 15f, GOLD, true), lp(16, 4))
             val q = field(col, "Suchen: Artikelnummer (z. B. 610) oder Anfang (z. B. kup)", "")
@@ -1251,7 +1262,7 @@ class MainActivity : AppCompatActivity() {
         current = { paketeSeite() }
         backStack.clear(); backStack.add { home() }
         show("Meine Pakete", { backStack.clear(); catalog() }) { col ->
-            col.addView(tv("Eigene Pauschalen aus mehreren Positionen, z. B. Ölwechsel mit Öl, Filter, Arbeitszeit und Entsorgung. Im Beleg fügst du sie mit „＋ Paket einfügen“ ein. Die Nummer ist frei wählbar (z. B. A, B, P1).", 13f, DIM), lp(2, 8))
+            col.addView(tv("Eigene Pauschalen aus mehreren Positionen, z. B. Ölwechsel mit Öl, Filter, Arbeitszeit und Entsorgung. Im Beleg fügst du sie mit „＋ Paket einfügen“ ein. Die Nummer ist frei wählbar (z. B. A, B, P1). Die Preise im Paket sind deine eigenen und ändern sich nicht, wenn du den Katalog wechselst.", 13f, DIM), lp(2, 8))
             col.addView(button("＋ Neues Paket", true) { editPaket(Paket("", "", "", false, emptyList())) { paketeSeite() } }, lp(4))
             val l = paketList()
             if (l.isEmpty()) col.addView(tv("Noch keine Pakete.", 14f, DIM), lp(10))
