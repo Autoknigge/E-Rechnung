@@ -203,12 +203,21 @@ class MainActivity : AppCompatActivity() {
         val taken = HashSet<Int>()
         val fresh = ArrayList<CatItem>()
         var updated = 0; var same = 0
+        // Umformulierte Einträge: gleiche Artikelnummer (im alten wie im neuen Katalog nur einmal) = gleiche Leistung, der Preis bleibt
+        val newTexts = items.map { it.text }.toHashSet()
+        val isNum = { n: String -> n.isNotBlank() && n.all { ch -> ch.isDigit() } }
+        val newNrCount = items.filter { isNum(it.nr) }.groupingBy { it.nr }.eachCount()
+        val oldNrCount = data.catalog.filter { isNum(it.nr) }.groupingBy { it.nr }.eachCount()
+        val byNr = HashMap<String, Int>()
+        data.catalog.forEachIndexed { j, c -> if (isNum(c.nr) && oldNrCount[c.nr] == 1 && newNrCount[c.nr] == 1 && c.text !in newTexts) byNr[c.nr] = j }
         for (it in items) {
-            val nr = if (it.nr.isNotBlank() && it.nr.all { ch -> ch.isDigit() }) it.nr else ""
-            val i = byKey[it.cat + "|" + it.text] ?: byText[it.text]?.firstOrNull { j -> j !in taken && data.catalog[j].cat != it.cat }
+            val nr = if (isNum(it.nr)) it.nr else ""
+            val i0 = byKey[it.cat + "|" + it.text] ?: byText[it.text]?.firstOrNull { j -> j !in taken && data.catalog[j].cat != it.cat }
+            val i = i0 ?: byNr[nr]?.takeIf { j -> j !in taken }
             if (i != null && taken.add(i)) {
                 val old = data.catalog[i]
-                if (old.cat != it.cat || (nr.isNotBlank() && old.nr != nr)) { data.catalog[i] = old.copy(cat = it.cat, nr = nr); updated++ } else same++
+                if (i0 == null) { data.catalog[i] = old.copy(cat = it.cat, text = it.text, nr = nr); updated++ }
+                else if (old.cat != it.cat || (nr.isNotBlank() && old.nr != nr)) { data.catalog[i] = old.copy(cat = it.cat, nr = nr); updated++ } else same++
             } else if (i != null) same++ else fresh.add(it.copy(nr = nr))
         }
         val firstNew = data.catalog.size
