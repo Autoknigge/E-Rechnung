@@ -240,8 +240,10 @@ object PdfRender {
         fun tableHead(cv: Canvas) {
             cv.drawText("Pos", ML, y, bold); cv.drawText("Beschreibung", ML + 28, y, bold)
             if (gross) {
-                cv.drawText("Menge", 298f, y, rightBold); cv.drawText("Einzel netto", 372f, y, rightBold)
-                cv.drawText("USt", 412f, y, rightBold); cv.drawText("Netto", 482f, y, rightBold); cv.drawText("Brutto", MR, y, rightBold)
+                cv.drawText("Menge", 298f, y, rightBold); cv.drawText("Einzelpreis", 372f, y, rightBold)
+                cv.drawText("USt", 412f, y, rightBold); cv.drawText("Betrag", 482f, y, rightBold); cv.drawText("Betrag", MR, y, rightBold)
+                y += 12f
+                cv.drawText("netto", 372f, y, rightBold); cv.drawText("netto", 482f, y, rightBold); cv.drawText("brutto", MR, y, rightBold)
             } else {
             cv.drawText("Menge", 370f, y, rightBold); cv.drawText("Einzelpreis", 440f, y, rightBold)
             cv.drawText("USt", 480f, y, rightBold); cv.drawText("Gesamt", MR, y, rightBold)
@@ -297,7 +299,7 @@ object PdfRender {
         y += 14
         val notes = mutableListOf<String>()
         if (inv.kleinunternehmer) notes += "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet."
-        else if (gross) notes += "Die Bruttobeträge je Position enthalten die Umsatzsteuer und sind rechnerisch gerundet" + (if (t.allowance.signum() > 0) " (vor Rabatt)" else "") + ". Maßgeblich sind die Summen unten."
+        else if (gross) notes += "Die Bruttobeträge je Position enthalten die Umsatzsteuer und sind rechnerisch gerundet" + (if (t.allowance.signum() > 0) " (vor Rabatt)" else "") + ". Maßgeblich sind die Summen oben."
         vehicleLine(inv)?.let { notes += it }
         inv.objs.map { Objekte.line(it) }.filter { it.isNotBlank() }.forEach { notes += it }
         if (inv.propertyAddr.isNotBlank()) notes += "Objekt: " + inv.propertyAddr.trim()
