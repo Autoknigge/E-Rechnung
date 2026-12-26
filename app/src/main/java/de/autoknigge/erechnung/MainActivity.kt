@@ -153,15 +153,23 @@ class MainActivity : AppCompatActivity() {
         }
         val oldName = if (old.isBlank()) "ein anderer Katalog" else "„$old“"
         val keep = data.catalog.toList()
+        fun numOk(n: String) = n.isNotBlank() && n.all { ch -> ch.isDigit() }
+        val oldNrCount = keep.filter { numOk(it.nr) }.groupingBy { it.nr }.eachCount()
+        val newNrCount = items.filter { numOk(it.nr) }.groupingBy { it.nr }.eachCount()
+        val newTexts = items.map { it.text }.toHashSet()
+        val priced = keep.filter { it.price != 0.0 }
+        val prevText = priced.count { it.text in newTexts }
+        val prevNr = priced.count { it.text !in newTexts && numOk(it.nr) && oldNrCount[it.nr] == 1 && newNrCount[it.nr] == 1 }
         fun replace(carry: Boolean) {
             data.catalog.clear(); data.catalogName = name; applyCatalogTypes()
             mergeCatalog(items, name)
             if (carry) {
                 val byText = HashMap<String, Int>()
-                data.catalog.forEachIndexed { i, c -> byText.putIfAbsent(c.text, i) }
+                val byNr = HashMap<String, Int>()
+                data.catalog.forEachIndexed { i, c -> byText.putIfAbsent(c.text, i); if (numOk(c.nr) && newNrCount[c.nr] == 1) byNr.putIfAbsent(c.nr, i) }
                 var prices = 0; var own = 0
                 for (o in keep) {
-                    val hit = byText[o.text]
+                    val hit = byText[o.text] ?: (if (numOk(o.nr) && oldNrCount[o.nr] == 1) byNr[o.nr] else null)
                     if (hit != null) {
                         if (o.price != 0.0) { data.catalog[hit] = data.catalog[hit].copy(price = o.price, unit = o.unit, vat = o.vat); prices++ }
                     } else if (o.price != 0.0 || o.cat.trim().startsWith("950")) {
@@ -176,7 +184,7 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle("Katalog wechseln")
             .setMessage("Geladen ist schon $oldName mit ${data.catalog.size} Einträgen. Ein Unternehmen sollte nur einen Katalog nutzen, damit alle Positionen auf der Rechnung im selben Nummernsystem stehen.\n\n" +
                 "Soll er durch „$name“ ersetzt werden? Deine Rechnungen bleiben unverändert.\n\n" +
-                "„Mit meinen Preisen“: Eingetragene Preise, Einheiten und Steuersätze werden übernommen, wo es dieselbe Bezeichnung im neuen Katalog gibt. Eigene Einträge und Positionen mit Preis, die es dort nicht gibt, kommen in die Gruppe „950 Eigene Positionen“. Deine Pakete bleiben immer erhalten.\n\n" +
+                "„Mit meinen Preisen“: Eingetragene Preise, Einheiten und Steuersätze werden übernommen, wenn die Bezeichnung oder die Artikelnummer im neuen Katalog gleich ist. Bei dir wären das $prevText Preise nach Bezeichnung und $prevNr nach Nummer. Die Nummer gilt nur als gleiche Leistung, wenn der neue Katalog dieselbe Nummerierung nutzt (z. B. eine neue Fassung desselben Katalogs). Bei einem Katalog für ein anderes Gewerbe lieber „Ohne Übernahme“ wählen. Eigene Einträge und Positionen mit Preis, die es dort nicht gibt, kommen in die Gruppe „950 Eigene Positionen“. Deine Pakete bleiben immer erhalten.\n\n" +
                 "„Ohne Übernahme“: Der neue Katalog kommt unverändert, Preise und eigene Einträge des alten gehen verloren.")
             .setPositiveButton("Mit meinen Preisen") { _, _ -> replace(true) }
             .setNeutralButton("Ohne Übernahme") { _, _ -> replace(false) }
