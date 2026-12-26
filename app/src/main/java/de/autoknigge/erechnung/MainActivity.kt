@@ -1046,33 +1046,34 @@ class MainActivity : AppCompatActivity() {
         backStack.clear(); backStack.add { home() }
         show("Mein Katalog", { backStack.clear(); home() }) { col ->
             col.addView(tv("Vorlagen für Rechnungspositionen. Beim Schreiben einer Rechnung wählst du sie mit „＋ Aus Katalog“. Tippe auf einen Eintrag, um Preis, Einheit oder Steuersatz einzutragen.", 13f, DIM), lp(2, 8))
-            col.addView(tv("Meine Pakete", 15f, GOLD, true), lp(10, 4))
-            col.addView(tv("Eigene Pauschalen aus mehreren Positionen, z. B. Ölwechsel mit Öl, Filter, Arbeitszeit und Entsorgung. Im Beleg fügst du sie mit „＋ Paket einfügen“ ein.", 13f, DIM), lp(2, 4))
-            paketList().forEach { p ->
-                val t = tv((if (p.nr.isNotBlank()) p.nr + "  " else "") + p.name + "\n${p.pos.size} Positionen · ${money(Pakete.sum(p))} € netto · " + (if (p.zus) "zusammengefasst" else "aufgelistet"), 14f, INK).apply { setPadding(0, dp(8), 0, dp(8)) }
-                t.setOnClickListener { editPaket(p) { catalog() } }
-                col.addView(t, lp(2))
-            }
-            col.addView(button("＋ Neues Paket") { editPaket(Paket("", "", "", false, emptyList())) { catalog() } }, lp(8))
-            col.addView(button("Katalog für mein Gewerbe herunterladen", true) { downloadCatalog() }, lp(4))
-            col.addView(button("Katalog-Vorlagen ansehen und laden") { catalogOverview() }, lp(8))
-            col.addView(button("Katalogdatei importieren") { try { catPicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
-            col.addView(button("Katalog als Datei teilen") {
-                if (data.catalog.isEmpty()) { Toast.makeText(this, "Der Katalog ist leer.", Toast.LENGTH_SHORT).show(); return@button }
+            val have = data.catalog.isNotEmpty()
+            col.addView(button("📦 Meine Pakete (${paketList().size})", true) { paketeSeite() }, lp(6))
+            col.addView(button("＋ Eigener Eintrag") {
+                editCatItem(CatItem("950 Eigene Positionen", "")) { n -> if (n != null && n.text.isNotBlank()) { data.catalog.add(n); assignNumbers(data.catalog); persist(); catalog() } }
+            }, lp(8))
+            val mg = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = if (have) View.GONE else View.VISIBLE }
+            val mgB = button(if (have) "Katalog verwalten  ▾" else "Katalog verwalten  ▴") {}
+            mgB.setOnClickListener { val on = mg.visibility == View.GONE; mg.visibility = if (on) View.VISIBLE else View.GONE; mgB.text = if (on) "Katalog verwalten  ▴" else "Katalog verwalten  ▾" }
+            col.addView(mgB, lp(8))
+            col.addView(mg, lp(0))
+            if (!have) mg.addView(tv("Du hast noch keinen Katalog. Lade einen fertigen Katalog für dein Gewerbe herunter oder lege eigene Einträge an.", 13f, DIM), lp(8, 2))
+            else mg.addView(tv("Aktueller Katalog: ${data.catalogName.ifBlank { "eigener Katalog" }} mit ${data.catalog.size} Einträgen.", 13f, DIM), lp(8, 2))
+            mg.addView(button(if (have) "Anderen Katalog herunterladen (ergänzt oder ersetzt)" else "Katalog für mein Gewerbe herunterladen", !have) { downloadCatalog() }, lp(8))
+            mg.addView(button("Kataloge online ansehen") { catalogOverview() }, lp(8))
+            mg.addView(button("Eigenen Katalog aus Datei laden") { try { catPicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
+            mg.addView(tv("Für einen Katalog, den du selbst erstellt, gespeichert oder von einem Kollegen bekommen hast.", 12f, DIM), lp(2))
+            if (have) mg.addView(button("Meinen Katalog als Datei speichern oder weitergeben") {
                 try {
                     val f = File(File(cacheDir, "teilen").also { it.mkdirs() }, "Katalog.json")
                     f.writeText(Store.catalogFile(data.catalogName.ifBlank { "Katalog" }, data.catalog))
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                         type = "application/json"; putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(this@MainActivity, "$packageName.files", f))
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }, "Katalog teilen"))
+                    }, "Katalog speichern oder teilen"))
                 } catch (e: Exception) {}
             }, lp(8))
-            col.addView(button("Steuersatz im ganzen Katalog ändern") { changeCatalogVat() }, lp(8))
-            col.addView(button("＋ Eigener Eintrag") {
-                editCatItem(CatItem("950 Eigene Positionen", "")) { n -> if (n != null && n.text.isNotBlank()) { data.catalog.add(n); assignNumbers(data.catalog); persist(); catalog() } }
-            }, lp(8))
-            if (data.catalog.isNotEmpty()) col.addView(button("Ganzen Katalog löschen") {
+            if (have) mg.addView(button("Steuersatz im ganzen Katalog ändern") { changeCatalogVat() }, lp(8))
+            if (have) mg.addView(button("Ganzen Katalog löschen") {
                 AlertDialog.Builder(this).setMessage("Alle ${data.catalog.size} Katalogeinträge löschen? Deine Rechnungen bleiben unverändert.")
                     .setPositiveButton("Löschen") { _, _ -> data.catalog.clear(); data.catalogName = ""; getSharedPreferences("katalog", MODE_PRIVATE).edit().remove("name" + Profiles.suffix(Profiles.active(this))).apply(); persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
             }, lp(8))
@@ -1197,6 +1198,24 @@ class MainActivity : AppCompatActivity() {
         })
         lv.setOnItemClickListener { _, _, i, _ -> val p = shown[i]; dlg.dismiss(); done(p) }
         fill(); dlg.show()
+    }
+
+    /** Eigene Seite für die Pakete (Pauschalen). */
+    private fun paketeSeite() {
+        current = { paketeSeite() }
+        backStack.clear(); backStack.add { home() }
+        show("Meine Pakete", { backStack.clear(); catalog() }) { col ->
+            col.addView(tv("Eigene Pauschalen aus mehreren Positionen, z. B. Ölwechsel mit Öl, Filter, Arbeitszeit und Entsorgung. Im Beleg fügst du sie mit „＋ Paket einfügen“ ein. Die Nummer ist frei wählbar (z. B. A, B, P1).", 13f, DIM), lp(2, 8))
+            col.addView(button("＋ Neues Paket", true) { editPaket(Paket("", "", "", false, emptyList())) { paketeSeite() } }, lp(4))
+            val l = paketList()
+            if (l.isEmpty()) col.addView(tv("Noch keine Pakete.", 14f, DIM), lp(10))
+            l.forEach { p ->
+                val c = card(col, 8)
+                c.addView(tv((if (p.nr.isNotBlank()) p.nr + "  " else "") + p.name, 15f, INK, true))
+                c.addView(tv("${p.pos.size} Positionen · ${money(Pakete.sum(p))} € netto · " + (if (p.zus) "zusammengefasst" else "aufgelistet"), 12f, DIM), lp(2))
+                c.setOnClickListener { editPaket(p) { paketeSeite() } }
+            }
+        }
     }
 
     /** Hauptgruppe aus der ersten Ziffer der Gruppennummer: 0 = 000 bis 099, 1 = 100 bis 199 usw., benannt nach den eigenen Gruppen des Katalogs. */
