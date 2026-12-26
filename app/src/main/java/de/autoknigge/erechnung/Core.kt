@@ -192,6 +192,9 @@ fun effRate(inv: Invoice, p: Position): BigDecimal = if (inv.kleinunternehmer) B
 fun lineTotal(p: Position): BigDecimal = r2(bd(p.qty).multiply(bd(p.price)))
 
 /** Bruttobetrag einer Position (Netto plus USt, kaufmännisch gerundet). Beim Kleinunternehmer ohne USt. Nur zur Anzeige; die Summen auf dem Beleg bleiben maßgeblich. */
+/** Einzelpreis brutto (für Privatkunden), auf Cent gerundet. */
+fun unitGross(p: Position): BigDecimal = r2(bd(p.price).multiply(BigDecimal.ONE + bd(p.vat).divide(BigDecimal(100))))
+
 fun lineGross(p: Position, kleinunternehmer: Boolean): BigDecimal =
     if (kleinunternehmer) lineTotal(p) else r2(lineTotal(p).multiply(BigDecimal.ONE + bd(p.vat).divide(BigDecimal(100))))
 
