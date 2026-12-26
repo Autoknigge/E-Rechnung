@@ -148,7 +148,7 @@ class MainActivity : AppCompatActivity() {
     private fun offerMerker(name: String, id: String, after: () -> Unit) {
         val saved = Merker.find(data.catalogMerker, name, id)
         if (saved == null) { after(); return }
-        AlertDialog.Builder(this).setTitle("Frühere Preise einspielen?")
+        AlertDialog.Builder(this).setTitle("Frühere Änderungen und Preise einspielen?")
             .setMessage("Für „$name“ hast du schon einmal Preise und eigene Einträge gespeichert (${saved.size} Positionen). Sollen sie wieder eingespielt werden? Schon eingetragene Preise im Katalog bleiben dabei unverändert.")
             .setPositiveButton("Ja, einspielen") { _, _ ->
                 val (p, o) = Merker.carry(data.catalog, saved, true)
@@ -180,6 +180,7 @@ class MainActivity : AppCompatActivity() {
         val oldName = if (old.isBlank()) "ein anderer Katalog" else "„$old“"
         val keep = data.catalog.toList()
         val (prevText, prevNr) = Merker.preview(keep, items)
+        val ind = Merker.individual(keep).size
         fun replace(carry: Boolean) {
             rememberCatalog()
             data.catalog.clear(); data.catalogName = name; data.catalogId = id; applyCatalogTypes()
@@ -191,13 +192,21 @@ class MainActivity : AppCompatActivity() {
             }
             offerMerker(name, id, after)
         }
+        fun switchDialog() {
         AlertDialog.Builder(this).setTitle("Katalog wechseln")
-            .setMessage("Geladen ist schon $oldName mit ${data.catalog.size} Einträgen. Ein Unternehmen sollte nur einen Katalog nutzen, damit alle Positionen auf der Rechnung im selben Nummernsystem stehen.\n\n" +
-                "Soll er durch „$name“ ersetzt werden? Deine Rechnungen und Pakete bleiben unverändert. Deine Preise und eigenen Einträge im bisherigen Katalog werden gemerkt. Wählst du ihn später wieder, kannst du sie einspielen.\n\n" +
-                "„Mit meinen Preisen“: Eingetragene Preise, Einheiten und Steuersätze kommen in den neuen Katalog, wenn die Bezeichnung oder die Artikelnummer gleich ist. Bei dir wären das $prevText Preise nach Bezeichnung und $prevNr nach Nummer. Die Nummer gilt nur dann als gleiche Leistung, wenn der neue Katalog dieselbe Nummerierung nutzt (z. B. eine neue Fassung desselben Katalogs). Bei einem Katalog für ein anderes Gewerbe lieber „Ohne Übernahme“ wählen. Eigene Einträge und Positionen mit Preis, die es dort nicht gibt, kommen in „950 Eigene Positionen“.\n\n" +
-                "„Ohne Übernahme“: Der neue Katalog kommt unverändert.")
-            .setPositiveButton("Mit meinen Preisen") { _, _ -> replace(true) }
-            .setNeutralButton("Ohne Übernahme") { _, _ -> replace(false) }
+                .setMessage("Geladen ist schon $oldName mit ${data.catalog.size} Einträgen. Ein Unternehmen sollte nur einen Katalog nutzen, damit alle Positionen auf der Rechnung im selben Nummernsystem stehen.\n\n" +
+                    "Soll er durch „$name“ ersetzt werden? Deine Rechnungen und Pakete bleiben unverändert. Deine Preise und eigenen Einträge im bisherigen Katalog werden gemerkt. Wählst du ihn später wieder, kannst du sie einspielen.\n\n" +
+                    "„Mit meinen Preisen“: Eingetragene Preise, Einheiten und Steuersätze kommen in den neuen Katalog, wenn die Bezeichnung oder die Artikelnummer gleich ist. Bei dir wären das $prevText Preise nach Bezeichnung und $prevNr nach Nummer. Die Nummer gilt nur dann als gleiche Leistung, wenn der neue Katalog dieselbe Nummerierung nutzt (z. B. eine neue Fassung desselben Katalogs). Bei einem Katalog für ein anderes Gewerbe lieber „Ohne Übernahme“ wählen. Eigene Einträge und Positionen mit Preis, die es dort nicht gibt, kommen in „950 Eigene Positionen“.\n\n" +
+                    "„Ohne Übernahme“: Der neue Katalog kommt unverändert.")
+                .setPositiveButton("Mit meinen Preisen") { _, _ -> replace(true) }
+                .setNeutralButton("Ohne Übernahme") { _, _ -> replace(false) }
+                .setNegativeButton("Abbrechen", null).show()
+        }
+        if (ind == 0) switchDialog()
+        else AlertDialog.Builder(this).setTitle("Erst eine Datensicherung machen?")
+            .setMessage("In deinem Katalog stehen $ind eigene Preise oder Einträge. Beim Wechsel werden sie zwar gemerkt, aber eine Datensicherung ist der sicherste Weg, nichts zu verlieren. Sie dauert nur einen Moment.")
+            .setPositiveButton("Sicherung jetzt senden") { _, _ -> sendBackup(); Toast.makeText(this, "Wähle den Katalog danach noch einmal.", Toast.LENGTH_LONG).show() }
+            .setNeutralButton("Trotzdem wechseln") { _, _ -> switchDialog() }
             .setNegativeButton("Abbrechen", null).show()
     }
 

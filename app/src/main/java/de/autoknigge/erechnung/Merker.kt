@@ -11,8 +11,11 @@ object Merker {
     fun key(name: String) = name.trim().lowercase().ifBlank { "eigener katalog" }
     private fun numOk(n: String) = n.isNotBlank() && n.all { it.isDigit() }
 
-    /** Individuelles: Positionen mit Preis und alles in der Gruppe „950 Eigene Positionen“. */
-    fun individual(items: List<CatItem>): List<CatItem> = items.filter { it.price != 0.0 || it.cat.trim().startsWith("950") }
+    const val OWN = "950 Eigene Positionen"
+    fun isOwn(c: CatItem) = c.cat.trim() == OWN
+
+    /** Individuelles: Positionen mit Preis und alles in der Gruppe „950 Eigene Positionen“ (andere Gruppen mit 950 gehören zum Katalog). */
+    fun individual(items: List<CatItem>): List<CatItem> = items.filter { it.price != 0.0 || isOwn(it) }
 
     fun save(m: JSONObject, name: String, id: String, items: List<CatItem>) {
         val ind = individual(items)
@@ -59,7 +62,7 @@ object Merker {
             val hit = byText[o.text] ?: (if (numOk(o.nr) && oldNr[o.nr] == 1) byNr[o.nr] else null)
             if (hit != null) {
                 if (o.price != 0.0 && (!onlyEmpty || cat[hit].price == 0.0)) { cat[hit] = cat[hit].copy(price = o.price, unit = o.unit, vat = o.vat); prices++ }
-            } else if ((o.price != 0.0 || o.cat.trim().startsWith("950")) && add.none { it.text == o.text }) {
+            } else if ((o.price != 0.0 || isOwn(o)) && add.none { it.text == o.text }) {
                 add.add(o.copy(cat = "950 Eigene Positionen", nr = "")); own++
             }
         }
