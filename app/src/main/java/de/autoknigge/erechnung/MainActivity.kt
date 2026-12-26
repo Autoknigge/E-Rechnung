@@ -1068,6 +1068,14 @@ class MainActivity : AppCompatActivity() {
                 AlertDialog.Builder(this).setMessage("Alle ${data.catalog.size} Katalogeinträge löschen? Deine Rechnungen bleiben unverändert.")
                     .setPositiveButton("Löschen") { _, _ -> data.catalog.clear(); data.catalogName = ""; getSharedPreferences("katalog", MODE_PRIVATE).edit().remove("name" + Profiles.suffix(Profiles.active(this))).apply(); persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
             }, lp(8))
+            col.addView(tv("Meine Pakete", 15f, GOLD, true), lp(16, 4))
+            col.addView(tv("Eigene Pauschalen aus mehreren Positionen, z. B. Ölwechsel mit Öl, Filter, Arbeitszeit und Entsorgung. Im Beleg fügst du sie mit „＋ Paket einfügen“ ein.", 13f, DIM), lp(2, 4))
+            paketList().forEach { p ->
+                val t = tv((if (p.nr.isNotBlank()) p.nr + "  " else "") + p.name + "\n${p.pos.size} Positionen · ${money(Pakete.sum(p))} € netto · " + (if (p.zus) "zusammengefasst" else "aufgelistet"), 14f, INK).apply { setPadding(0, dp(8), 0, dp(8)) }
+                t.setOnClickListener { editPaket(p) { catalog() } }
+                col.addView(t, lp(2))
+            }
+            col.addView(button("＋ Neues Paket") { editPaket(Paket("", "", "", false, emptyList())) { catalog() } }, lp(8))
             col.addView(tv("${data.catalog.size} Einträge", 15f, GOLD, true), lp(16, 4))
             val q = field(col, "Suchen: Artikelnummer (z. B. 610) oder Anfang (z. B. kup)", "")
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1103,6 +1111,92 @@ class MainActivity : AppCompatActivity() {
             })
             fill()
         }
+    }
+
+    // ---- Eigene Pakete (Pauschalen) ----
+    private fun paketList(): List<Paket> = Pakete.list(data.pakete)
+    private fun savePakete(l: List<Paket>) { data.pakete = Pakete.toArray(l); persist() }
+
+    /** Paket anlegen oder ändern. p0.id leer = neu. Positionen werden wie im Beleg bearbeitet. */
+    private fun editPaket(p0: Paket, done: () -> Unit) {
+        val others = paketList().filter { it.id != p0.id }
+        var pos = p0.pos.toMutableList()
+        var zus = p0.zus
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
+        box.addView(tv("Ein Paket fasst Positionen zusammen, die oft zusammen vorkommen. Im Beleg fügst du es mit einem Tipp ein und kannst danach jede Zeile ändern.", 13f, DIM), lp(2, 4))
+        val nrF = field(box, "Nummer oder Kürzel (frei wählbar, z. B. A, B, P1)", p0.nr.ifBlank { Pakete.nextNr(others) })
+        val nameF = field(box, "Name des Pakets (z. B. Ölwechsel-Service)", p0.name)
+        val zusB = button("") {}
+        fun zusLabel() { zusB.text = if (zus) "Auf der Rechnung: zusammengefasst (eine Zeile)  ▾" else "Auf der Rechnung: aufgelistet (jede Zeile)  ▾" }
+        zusLabel()
+        zusB.setOnClickListener { zus = !zus; zusLabel() }
+        box.addView(zusB, lp(10))
+        val posBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val sumT = tv("", 14f, GOLD, true)
+        fun redraw() {
+            posBox.removeAllViews()
+            pos.forEachIndexed { i, x ->
+                val t = tv("${x.desc}\n${dec(x.qty)} ${unitName(x.unit)} × ${money(bd(x.price))} € · ${dec(x.vat)} % USt = ${money(lineTotal(x))} €", 14f, INK).apply { setPadding(0, dp(8), 0, dp(8)) }
+                t.setOnClickListener { editPosition(x) { np -> if (np == null) pos.removeAt(i) else pos[i] = np; redraw() } }
+                posBox.addView(t, lp(4))
+            }
+            sumT.text = "Summe netto: " + money(pos.fold(java.math.BigDecimal.ZERO) { a, x -> a + lineTotal(x) }) + " €"
+        }
+        redraw()
+        box.addView(tv("Positionen", 15f, GOLD, true), lp(14))
+        box.addView(posBox, lp(2))
+        box.addView(button("＋ Position") { editPosition(Position(vat = data.defaultVat)) { np -> if (np != null) { pos.add(np); redraw() } } }, lp(8))
+        box.addView(sumT, lp(8, 8))
+        val b = AlertDialog.Builder(this).setTitle(if (p0.id.isBlank()) "Neues Paket" else "Paket bearbeiten").setView(ScrollView(this).also { it.addView(box) })
+            .setPositiveButton("Speichern", null).setNegativeButton("Abbrechen", null)
+        if (p0.id.isNotBlank()) b.setNeutralButton("Löschen") { _, _ ->
+            AlertDialog.Builder(this).setMessage("Paket „${p0.name}“ löschen? Bestehende Belege bleiben unverändert.")
+                .setPositiveButton("Löschen") { _, _ -> savePakete(paketList().filter { it.id != p0.id }); done() }.setNegativeButton("Abbrechen", null).show()
+        }
+        val dlg = b.create(); dlg.show()
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = nameF.text.toString().trim(); val nr = nrF.text.toString().trim()
+            val ps = pos.filter { it.desc.isNotBlank() }
+            when {
+                name.isBlank() -> Toast.makeText(this, "Bitte einen Namen eintragen.", Toast.LENGTH_SHORT).show()
+                ps.isEmpty() -> Toast.makeText(this, "Bitte mindestens eine Position eintragen.", Toast.LENGTH_SHORT).show()
+                nr.isNotBlank() && others.any { it.nr.equals(nr, true) } -> Toast.makeText(this, "Die Nummer „$nr“ gibt es schon. Bitte eine andere wählen.", Toast.LENGTH_LONG).show()
+                else -> {
+                    val np = Paket(p0.id.ifBlank { Pakete.newId() }, nr, name, zus, ps)
+                    val all = paketList().toMutableList(); val i = all.indexOfFirst { it.id == np.id }
+                    if (i >= 0) all[i] = np else all.add(np)
+                    savePakete(all); dlg.dismiss(); Toast.makeText(this, "Paket gespeichert", Toast.LENGTH_SHORT).show(); done()
+                }
+            }
+        }
+    }
+
+    /** Auswahl eines Pakets mit Suche nach Nummer oder Name. */
+    private fun choosePaket(done: (Paket) -> Unit) {
+        val all = paketList()
+        if (all.isEmpty()) {
+            AlertDialog.Builder(this).setMessage("Du hast noch keine Pakete. Lege welche unter „Mein Katalog“ an, oder speichere die Positionen einer Rechnung mit „📦 Als Paket speichern“.")
+                .setPositiveButton("Zum Katalog") { _, _ -> catalog() }.setNegativeButton("Schließen", null).show()
+            return
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(6), dp(14), 0) }
+        val q = field(box, "Suchen: Nummer oder Name", "")
+        val lv = android.widget.ListView(this)
+        box.addView(lv, LinearLayout.LayoutParams(MATCH, dp(320)))
+        var shown: List<Paket> = emptyList()
+        val dlg = AlertDialog.Builder(this).setTitle("Paket einfügen").setView(box).setNegativeButton("Abbrechen", null).create()
+        fun fill() {
+            val words = q.text.toString().trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+            shown = all.filter { p -> val hay = (p.nr + " " + p.name + " " + p.pos.joinToString(" ") { it.desc }).lowercase(); words.all { it in hay } }
+            lv.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, shown.map { (if (it.nr.isNotBlank()) it.nr + "  " else "") + it.name + "  –  " + money(Pakete.sum(it)) + " € netto" })
+        }
+        q.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) { fill() }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+        lv.setOnItemClickListener { _, _, i, _ -> val p = shown[i]; dlg.dismiss(); done(p) }
+        fill(); dlg.show()
     }
 
     /** Hauptgruppe aus der ersten Ziffer der Gruppennummer: 0 = 000 bis 099, 1 = 100 bis 199 usw., benannt nach den eigenen Gruppen des Katalogs. */
@@ -2087,6 +2181,20 @@ class MainActivity : AppCompatActivity() {
                         redraw()
                     }
                 }
+            }, lp(8))
+            btnBox.addView(button("＋ Paket einfügen") {
+                choosePaket { pk ->
+                    val rate = (customerOf(inv.buyer)?.hourlyRate ?: 0.0).takeIf { it > 0.0 } ?: inv.buyer.hourlyRate
+                    inv = collect()
+                    inv = inv.copy(positions = inv.positions + Pakete.positions(pk, rate, klein.isChecked))
+                    redraw()
+                }
+            }, lp(8))
+            btnBox.addView(button("📦 Als Paket speichern") {
+                inv = collect()
+                val ps = inv.positions.filter { it.desc.isNotBlank() }
+                if (ps.isEmpty()) Toast.makeText(this, "Erst Positionen mit Beschreibung eintragen.", Toast.LENGTH_SHORT).show()
+                else editPaket(Paket("", "", "", false, ps)) {}
             }, lp(8))
             if (inv.positions.size == 1 && inv.positions[0].desc.isBlank() && inv.positions[0].price == 0.0) inv = inv.copy(positions = emptyList())
             redraw()

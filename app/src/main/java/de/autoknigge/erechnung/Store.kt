@@ -38,6 +38,8 @@ class Data(
     var objTypesInit: Boolean = false,
     /** Abgleich mit dem PC: Änderungszeiten/Löschungen und die (nur in der Webversion gepflegten) Eingangsrechnungen bleiben erhalten */
     var sync: JSONObject = JSONObject(),
+    /** Eigene Pakete (Pauschalen), siehe Pakete.kt */
+    var pakete: JSONArray = JSONArray(),
     var expenses: JSONArray = JSONArray(),
     /** Papierkorb: gelöschte Belege/Kunden/Eingangsrechnungen, 30 Tage lang zurückholbar */
     var trash: JSONArray = JSONArray()
@@ -152,6 +154,7 @@ object Store {
         put("invoices", JSONArray().apply { d.invoices.forEach { put(invToJson(it)) } })
         put("vehicleMode", d.vehicleMode); put("objTypes", JSONArray().apply { d.objTypes.forEach { put(it) } }); put("objTypesInit", d.objTypesInit); put("prefix", d.prefix); put("prefixV2", true); put("kleinunternehmer", d.kleinunternehmer); put("payDays", d.payDays)
         put("catalog", catToJson(d.catalog)); put("defaultVat", d.defaultVat); put("autoCatalog", d.autoCatalog); put("catalogName", d.catalogName); put("signature", d.signature); put("skontoPct", d.skontoPct); put("skontoDays", d.skontoDays); put("payMethod", d.payMethod); put("payMethods", JSONArray().apply { d.payMethods.forEach { m -> put(m) } }); put("freeNumbers", JSONArray().apply { d.freeNumbers.forEach { put(it) } })
+        put("pakete", d.pakete)
         if (d.expenses.length() > 0) put("expenses", d.expenses)
         if (d.trash.length() > 0) put("trash", d.trash)
         Sync.stamp(this, System.currentTimeMillis()) { d.sync }
@@ -233,7 +236,7 @@ object Store {
             objTypes = (o.optJSONArray("objTypes") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) }.toMutableList() },
             objTypesInit = o.optBoolean("objTypesInit", false),
             freeNumbers = (o.optJSONArray("freeNumbers") ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) }.toMutableList() },
-            sync = o.optJSONObject("sync") ?: JSONObject(), expenses = o.optJSONArray("expenses") ?: JSONArray(), trash = o.optJSONArray("trash") ?: JSONArray()
+            sync = o.optJSONObject("sync") ?: JSONObject(), pakete = o.optJSONArray("pakete") ?: JSONArray(), expenses = o.optJSONArray("expenses") ?: JSONArray(), trash = o.optJSONArray("trash") ?: JSONArray()
         )
     } catch (e: Exception) { null }
 

@@ -14,6 +14,7 @@ object Sync {
     private val SECTIONS = mapOf(
         "s:company" to listOf("company"),
         "s:catalog" to listOf("catalog", "catalogName"),
+        "s:pakete" to listOf("pakete"),
         "s:signature" to listOf("signature"),
         "s:settings" to listOf("prefix", "kleinunternehmer", "payDays", "defaultVat", "autoCatalog", "skontoPct", "skontoDays", "payMethod", "payMethods", "vehicleMode", "objTypes", "objTypesInit", "freeNumbers")
     )
