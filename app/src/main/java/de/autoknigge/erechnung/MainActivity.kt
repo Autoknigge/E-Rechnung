@@ -1066,8 +1066,8 @@ class MainActivity : AppCompatActivity() {
             col.addView(mg, lp(0))
             if (!have) mg.addView(tv("Du hast noch keinen Katalog. Lade einen fertigen Katalog für dein Gewerbe herunter oder lege eigene Einträge an.", 13f, DIM), lp(8, 2))
             else mg.addView(tv("Aktueller Katalog: ${data.catalogName.ifBlank { "eigener Katalog" }} mit ${data.catalog.size} Einträgen.", 13f, DIM), lp(8, 2))
-            mg.addView(button(if (have) "Anderen Katalog herunterladen (ergänzt oder ersetzt)" else "Katalog für mein Gewerbe herunterladen", !have) { downloadCatalog() }, lp(8))
-            mg.addView(button("Kataloge online ansehen") { catalogOverview() }, lp(8))
+            mg.addView(button("Katalogauswahl online", !have) { catalogOverview() }, lp(8))
+            mg.addView(tv("Fertige Kataloge für dein Gewerbe suchen, ansehen und laden.", 12f, DIM), lp(2))
             mg.addView(button("Eigenen Katalog aus Datei laden") { try { catPicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
             mg.addView(tv("Für einen Katalog, den du selbst erstellt, gespeichert oder von einem Kollegen bekommen hast.", 12f, DIM), lp(2))
             if (have) mg.addView(button("Meinen Katalog als Datei speichern oder weitergeben") {
