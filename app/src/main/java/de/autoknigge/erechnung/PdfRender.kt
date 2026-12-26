@@ -235,8 +235,8 @@ object PdfRender {
             y += 26
         }
 
-        // Je Position Netto, Steuersatz und Brutto ausweisen, außer der Kunde ist ausdrücklich als Geschäftskunde festgelegt (Privatkunden und im Zweifel)
-        val gross = inv.buyer.kind != "business" && !inv.receipt  // "business_nodeduct" (kein Vorsteuerabzug) und alles andere: brutto
+        // Bei allen Kunden je Position Netto, Steuersatz und Brutto ausweisen (nicht bei Quittungen und Kleinunternehmern ohne USt)
+        val gross = !inv.receipt && !inv.kleinunternehmer
         fun tableHead(cv: Canvas) {
             cv.drawText("Pos", ML, y, bold); cv.drawText("Beschreibung", ML + 28, y, bold)
             if (gross) {
