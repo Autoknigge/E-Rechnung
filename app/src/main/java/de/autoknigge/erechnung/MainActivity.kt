@@ -181,6 +181,7 @@ class MainActivity : AppCompatActivity() {
         val keep = data.catalog.toList()
         val (prevText, prevNr) = Merker.preview(keep, items)
         val ind = Merker.individual(keep).size
+        val pk = paketList().size
         fun replace(carry: Boolean) {
             rememberCatalog()
             data.catalog.clear(); data.catalogName = name; data.catalogId = id; applyCatalogTypes()
@@ -202,9 +203,9 @@ class MainActivity : AppCompatActivity() {
                 .setNeutralButton("Ohne Übernahme") { _, _ -> replace(false) }
                 .setNegativeButton("Abbrechen", null).show()
         }
-        if (ind == 0) switchDialog()
+        if (ind == 0 && pk == 0) switchDialog()
         else AlertDialog.Builder(this).setTitle("Erst eine Datensicherung machen?")
-            .setMessage("In deinem Katalog stehen $ind eigene Preise oder Einträge. Beim Wechsel werden sie zwar gemerkt, aber eine Datensicherung ist der sicherste Weg, nichts zu verlieren. Sie dauert nur einen Moment.")
+            .setMessage("Du hast schon Eigenes eingetragen: " + listOf(if (ind > 0) "$ind eigene Preise oder Einträge im Katalog" else "", if (pk > 0) "$pk Pakete" else "").filter { it.isNotBlank() }.joinToString(" und ") + ". Preise und Einträge werden beim Wechsel gemerkt, Pakete bleiben erhalten. Eine Datensicherung ist trotzdem der sicherste Weg, nichts zu verlieren. Sie dauert nur einen Moment.")
             .setPositiveButton("Sicherung jetzt senden") { _, _ -> sendBackup(); Toast.makeText(this, "Wähle den Katalog danach noch einmal.", Toast.LENGTH_LONG).show() }
             .setNeutralButton("Trotzdem wechseln") { _, _ -> switchDialog() }
             .setNegativeButton("Abbrechen", null).show()
