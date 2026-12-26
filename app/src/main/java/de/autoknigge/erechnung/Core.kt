@@ -410,7 +410,7 @@ fun buildXml(inv: Invoice, profile: Profile): String {
 fun epcPayload(inv: Invoice, amount: BigDecimal? = null, force: Boolean = false): String? {
     val iban = inv.seller.iban.replace(" ", "").uppercase()
     val total = amount ?: totals(inv).gross
-    if (inv.credit || inv.offer || (inv.payMethod != "transfer" && !force) || iban.isBlank() || total.signum() <= 0 || inv.seller.name.isBlank()) return null
+    if (inv.credit || inv.offer || ((inv.payMethod != "transfer" && "transfer" !in inv.payAlt) && !force) || iban.isBlank() || total.signum() <= 0 || inv.seller.name.isBlank()) return null
     val name = inv.seller.name.take(70)
     val purpose = ("Rechnung " + inv.number).take(140)
     return listOf(
