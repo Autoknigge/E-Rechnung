@@ -238,7 +238,7 @@ object PdfRender {
         // Bei allen Kunden je Position Netto, Steuersatz und Brutto ausweisen (nicht bei Quittungen und Kleinunternehmern ohne USt)
         val gross = !inv.receipt && !inv.kleinunternehmer
         // Privatperson: nur Brutto-Spalten, die Aufschlüsselung der USt steht unten bei den Summen
-        val cons = gross && inv.buyer.kind == "consumer"
+        val cons = gross && effKind(inv.buyer) == "consumer"
         fun tableHead(cv: Canvas) {
             cv.drawText("Pos", ML, y, bold); cv.drawText("Beschreibung", ML + 28, y, bold)
             if (cons) {

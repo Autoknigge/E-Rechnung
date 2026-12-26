@@ -192,6 +192,23 @@ fun effRate(inv: Invoice, p: Position): BigDecimal = if (inv.kleinunternehmer) B
 fun lineTotal(p: Position): BigDecimal = r2(bd(p.qty).multiply(bd(p.price)))
 
 /** Bruttobetrag einer Position (Netto plus USt, kaufmännisch gerundet). Beim Kleinunternehmer ohne USt. Nur zur Anzeige; die Summen auf dem Beleg bleiben maßgeblich. */
+private val RECHTSFORM = Regex("""(?i)(\b(gmbh|ug|ag|kg|ohg|gbr|se|mbh|e\.?\s?k\.?|e\.?\s?v\.?|co\.?|inc|ltd|gmbh\s*&\s*co)\b|&)""")
+private val FIRMENWORT = Regex("""(?i)\b(autohaus|werkstatt|service|handel|bau|technik|praxis|hotel|gasthof|büro|verein|stadt|gemeinde|kreis|firma|partner|gruppe|center|zentrum|studio|salon|apotheke|bank|versicherung|verwaltung|schule|kirche|stiftung|und)\b""")
+
+/** Vorschlag für die Kundenart aus Name und USt-IdNr.: "business", "consumer" oder "" (unklar). */
+fun guessKind(name: String, vatId: String): String {
+    val n = name.trim()
+    if (n.isBlank()) return ""
+    if (vatId.isNotBlank() || RECHTSFORM.containsMatchIn(n) || FIRMENWORT.containsMatchIn(n)) return "business"
+    val words = n.split(Regex("\\s+"))
+    if (Regex("(?i)^(herr|frau|hr\\.|fr\\.)\\b").containsMatchIn(n)) return "consumer"
+    if (words.size in 2..4 && n.none { it.isDigit() }) return "consumer"
+    return ""
+}
+
+/** Kundenart des Kunden, bei "nicht festgelegt" der Vorschlag aus Name und USt-IdNr. */
+fun effKind(p: Party): String = p.kind.ifBlank { guessKind(p.name, p.vatId) }
+
 /** Einzelpreis brutto (für Privatkunden), auf Cent gerundet. */
 fun unitGross(p: Position): BigDecimal = r2(bd(p.price).multiply(BigDecimal.ONE + bd(p.vat).divide(BigDecimal(100))))
 
