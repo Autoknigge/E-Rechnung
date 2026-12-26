@@ -1,43 +1,52 @@
 STORE-TEXTE FÜR DIE PLAY CONSOLE – E-Rechnung
 Paketname: de.autoknigge.erechnung
-Stand: 25. Dezember 2026
+Stand: 26. Dezember 2026
 ================================================================
 
 APP-NAME (max. 30 Zeichen)
 E-Rechnung für Selbstständige
 
 KURZBESCHREIBUNG (max. 80 Zeichen)
-Rechnungen, Angebote und Mahnungen als E-Rechnung schreiben, direkt am Handy.
+E-Rechnungen, Angebote und Mahnungen schreiben – einfach am Handy.
 
 AUSFÜHRLICHE BESCHREIBUNG (max. 4000 Zeichen)
-Ab 2027 müssen viele Unternehmen in Deutschland Rechnungen an andere Unternehmen als E-Rechnung ausstellen. Mit dieser App schreibst du solche Rechnungen direkt auf dem Handy, ohne Konto und ohne Anmeldung. Gedacht für Handwerk, Werkstatt, Dienstleister und alle Selbstständigen.
+Ab 2027 müssen viele Unternehmen in Deutschland Rechnungen an andere Unternehmen als E-Rechnung ausstellen. Mit dieser App schreibst du solche Rechnungen direkt auf dem Handy: ohne Konto, ohne Anmeldung, ohne Server. Für Handwerk, Werkstatt, Dienstleister und Selbstständige.
 
-SO FUNKTIONIERT ES
+SO EINFACH GEHT ES
 • Firma, Logo und Bankverbindung einmal eintragen
-• Kunden anlegen und Rechnung oder Gutschrift schreiben
-• Die App prüft vorab, ob alle Pflichtangaben vorhanden sind
-• Als XRechnung (XML) oder ZUGFeRD (PDF mit eingebetteter XML-Datei) senden, zum Beispiel per E-Mail
+• Kunden anlegen, Positionen wählen, Rechnung erstellen
+• Die App prüft vorab alle Pflichtangaben
+• Als XRechnung (XML) oder ZUGFeRD (PDF mit eingebetteter XML) per E-Mail oder Messenger senden
 
-DAS KANN DIE APP
+RECHNUNGEN, ANGEBOTE, MAHNUNGEN
 • XRechnung und ZUGFeRD nach der europäischen Norm EN 16931
-• Rechnungen und Gutschriften (Storno)
-• Steuersätze 19 %, 7 % und 0 % sowie frei wählbare Sätze
-• Kleinunternehmer-Regelung (§ 19 UStG) mit passendem Hinweis
-• Firmenlogo auf der Rechnung
-• Firmendaten aus Briefbogen, Visitenkarte oder Rechnung einlesen: Foto oder PDF genügt, die Texterkennung läuft auf dem Handy, bei Absender und Kunde
-• Angebote schreiben und mit einem Tipp in eine Rechnung umwandeln
-• Mahnwesen in drei Stufen (Zahlungserinnerung, Mahnung, letzte Mahnung) mit Fristen und Erinnerung bei fälligen Mahnungen
-• Sofortverkauf ohne Kundenangabe (bar, EC-/Kreditkarte, Google Pay, Apple Pay, PayPal, Sofortüberweisung; Kleinbetragsrechnung bis 250 €), sofort als bezahlt gebucht
-• Zahlungseingänge erfassen (ganz oder teilweise), offene und überfällige Rechnungen im Blick
-• Unterschrift mit dem Finger zeichnen, auch der Kunde kann ein Angebot direkt auf dem Handy annehmen
-• Verschlüsselte Sicherung aller Daten in einer Datei (Passwort), tägliche Erinnerung zum Senden, Wiederherstellen jederzeit
-• App-Sperre mit Fingerabdruck, Gerätesperre oder eigenem Passwort
-• Katalogsuche: Gewerbe, Abkürzung oder Stichwort eintippen (auch mit Tippfehlern), und die App schlägt dir bis zu fünf passende Kataloge vor
-• GiroCode (QR-Code) am Seitenende: Der Kunde scannt ihn mit seiner Banking-App, und die Überweisung ist ausgefüllt
-• Positionskatalog mit Artikelnummern: Nummer oder die ersten Buchstaben eintippen, und die Position erscheint mit Einheit, Preis und Steuersatz
-• Kataloge für verschiedene Gewerbe zum Herunterladen, zum Beispiel für die Autowerkstatt. Du kannst alles ändern, eigene Preise eintragen und den Katalog als Datei sichern oder weitergeben
+• Rechnungen, Gutschriften (Storno) und Angebote, die du mit einem Tipp in eine Rechnung umwandelst
+• Mahnwesen in drei Stufen (Zahlungserinnerung, Mahnung, letzte Mahnung) mit Fristen und Erinnerung
+• Sofortverkauf ohne Kundenangabe (Kleinbetragsrechnung bis 250 €)
+• Zahlungseingänge erfassen, offene und überfällige Rechnungen im Blick
+• Steuersätze 19 %, 7 %, 0 % und freie Sätze, Kleinunternehmer-Regelung (§ 19 UStG)
+• Unterschrift mit dem Finger, auch für die Annahme von Angeboten
+
+ZAHLUNG LEICHT GEMACHT
+• Mehrere Zahlarten pro Rechnung: eine Hauptzahlart und weitere, die du anbietest (Überweisung, bar, EC-/Kreditkarte, PayPal, Sofortüberweisung, Google Pay, Apple Pay)
+• GiroCode (QR-Code) auf der Rechnung: Der Kunde scannt ihn mit der Banking-App, und die Überweisung ist ausgefüllt
+• PayPal-Link und eigener PayPal-QR-Code mit eingetragenem Betrag
+
+PASSENDE RECHNUNG FÜR JEDEN KUNDEN
+• Für Geschäftskunden mit Netto- und Bruttobeträgen je Position
+• Für Privatpersonen eine schlankere Tabelle mit Bruttopreisen, unten weiterhin mit Aufschlüsselung der Umsatzsteuer
+• Die App schlägt die Kundenart vor, zum Beispiel „GmbH“ als Geschäftskunde, und du kannst sie ändern
+
+KATALOGE UND TEXTERKENNUNG
+• Positionskatalog mit Artikelnummern: Nummer oder Anfangsbuchstaben tippen, und die Position erscheint mit Einheit, Preis und Steuersatz
+• Kataloge für Gewerbe zum Herunterladen, zum Beispiel für die Autowerkstatt, mit Suche auch bei Tippfehlern. Alles änderbar
+• Firmen- und Kundendaten aus Briefbogen oder Visitenkarte einlesen: Foto oder PDF genügt, die Texterkennung läuft auf dem Handy
 • Eingehende E-Rechnungen (XML oder ZUGFeRD-PDF) lesbar anzeigen
-• Sicherungsordner deiner Wahl: Rechnungen, Kunden, Katalog und Logo bleiben auch nach einer Neuinstallation erhalten
+
+SICHER UND ORDENTLICH
+• Verschlüsselte Sicherung aller Daten in einer Datei (Passwort), tägliche Erinnerung, Wiederherstellen jederzeit
+• Sicherungsordner deiner Wahl: Alle Daten bleiben auch nach einer Neuinstallation erhalten
+• App-Sperre mit Fingerabdruck oder Passwort
 
 DATENSCHUTZ
 Alle Daten bleiben auf deinem Handy und in dem Ordner, den du selbst wählst. Es gibt kein Konto und keinen Server. Auch das Einlesen von Briefbögen per Foto geschieht nur auf dem Handy: Die Texterkennung ist in der App enthalten, das Bild wird nicht hochgeladen. Die kostenlose Version zeigt einen Werbebanner (Google AdMob), dafür fragt sie in der EU vorher um deine Einwilligung. Die Vollversion ist werbefrei.
@@ -46,7 +55,7 @@ KOSTENLOS UND VOLLVERSION
 Kostenlos kannst du die App in Ruhe testen: bis zu 5 Belege pro Monat, ein Unternehmen, mit Werbebanner. Die Vollversion gibt es als Jahresabo (59 € pro Jahr, jederzeit in Google Play kündbar) oder einmalig (149 €, mindestens 3 Jahre Updates und Verfügbarkeit ab Kauf garantiert, der Web-Zugang gilt 3 Jahre). Sie enthält beliebig viele Belege, bis zu 3 Unternehmen, Zahlungserinnerungen und Mahnungen, keine Werbung und den Web-Zugang. Der Kauf läuft über Google Play.
 
 WEB-VERSION AM COMPUTER (Zusatznutzen der Vollversion)
-Mit der Vollversion bekommst du auf Wunsch einen Zugangscode für die Web-Version im Browser (Chrome oder Edge am Computer). Mit dem kostenlosen Programm Syncthing gleichst du den Sicherungsordner zwischen Handy und Computer ab, dann hast du überall dieselben Rechnungen und Kunden. Anleitung: autoknigge.de/e-rechnung/web-anleitung.html
+Mit der Vollversion bekommst du auf Wunsch einen Zugangscode für die Web-Version im Browser (Chrome oder Edge am Computer). Mit dem kostenlosen Programm Syncthing gleichst du den Sicherungsordner zwischen Handy und Computer ab. Anleitung: autoknigge.de/e-rechnung/web-anleitung.html
 
 HINWEIS
 Die App ist ein Hilfsmittel und ersetzt keine Steuer- oder Rechtsberatung. Bitte prüfe die Angaben vor dem Versenden.
@@ -55,12 +64,12 @@ Eine Idee von autoknigge.de
 
 VERSIONSHINWEISE (max. 500 Zeichen, Deutsch)
 Neu in dieser Version:
-• Erste Version der App
-• Rechnungen und Gutschriften als XRechnung und ZUGFeRD (PDF/A-3b)
-• Firmenlogo und GiroCode auf der Rechnung
-• Positionskatalog mit Artikelnummern und Download für Gewerbe, z. B. Autowerkstatt
-• Eingehende E-Rechnungen lesen
-• Archiv und Sicherungsordner
+• Mehrere Zahlarten pro Rechnung, ein Knopf, schönere Fenster
+• PayPal-Link mit QR-Code auf der Rechnung
+• GiroCode auch bei Sofortüberweisung als weitere Zahlart
+• Schlanke Rechnung für Privatkunden mit Bruttopreisen
+• Kundenart wird vorgeschlagen (z. B. GmbH = Geschäftskunde)
+• Spalten der Rechnung neu geordnet, mehr Platz für die Beschreibung
 
 ================================================================
 KATEGORIE UND KONTAKT
