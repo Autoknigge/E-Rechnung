@@ -64,8 +64,10 @@ android {
         }
     }
 
+    // Symbole für native Bibliotheken mitliefern (Play Console: bessere Absturzberichte)
     buildTypes {
         release {
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
