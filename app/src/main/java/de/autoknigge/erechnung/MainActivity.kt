@@ -2299,22 +2299,39 @@ class MainActivity : AppCompatActivity() {
                     val list = (allowed() + method).distinct()
                     val sel = linkedSetOf(method).apply { addAll(alt.filter { it in list }) }
                     var main = method
-                    val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(4)) }
+                    val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), dp(4)) }
+                    val icons = mapOf("transfer" to "🏦", "cash" to "💶", "card" to "💳", "credit" to "💳", "wallet" to "📱", "paypal" to "🅿️", "instant" to "⚡", "other" to "🌐")
                     fun redraw() {
                         box.removeAllViews()
                         for (code in list) {
-                            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
-                            val cb = CheckBox(this).apply { text = payMethodName(code); setTextColor(INK); textSize = 16f; isChecked = code in sel }
-                            row.addView(cb, LinearLayout.LayoutParams(0, WRAP, 1f))
-                            cb.setOnCheckedChangeListener { _, on ->
-                                if (on) sel.add(code) else sel.remove(code)
-                                if (sel.isEmpty()) sel.add(code)
-                                if (main !in sel) main = sel.first()
-                                redraw()
+                            val on = code in sel
+                            val row = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                                setPadding(dp(14), dp(12), dp(12), dp(12))
+                                setBackgroundResource(if (on) R.drawable.bg_zahlart_on else R.drawable.bg_zahlart)
+                                setOnClickListener {
+                                    if (on) sel.remove(code) else sel.add(code)
+                                    if (sel.isEmpty()) sel.add(code)
+                                    if (main !in sel) main = sel.first()
+                                    redraw()
+                                }
                             }
-                            if (code == main) row.addView(tv("★ Haupt", 13f, GOLD, true))
-                            else if (code in sel) row.addView(tv("als Haupt", 13f, DIM).apply { setPadding(dp(8), dp(8), dp(4), dp(8)); setOnClickListener { main = code; redraw() } })
-                            box.addView(row)
+                            row.addView(tv(icons[code] ?: "•", 22f), LinearLayout.LayoutParams(dp(36), WRAP))
+                            row.addView(tv(payMethodName(code), 16f, if (on) INK else DIM, on), LinearLayout.LayoutParams(0, WRAP, 1f))
+                            if (on) {
+                                val chip = tv(if (code == main) "★ Haupt" else "als Haupt", 12f, if (code == main) Color.parseColor("#2A1B08") else DIM, code == main).apply {
+                                    setPadding(dp(10), dp(4), dp(10), dp(4))
+                                    setBackgroundResource(if (code == main) R.drawable.bg_chip_gold else R.drawable.bg_chip_line)
+                                    if (code != main) setOnClickListener { main = code; redraw() }
+                                }
+                                row.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(10) })
+                                row.addView(tv("✓", 14f, Color.parseColor("#2A1B08"), true).apply {
+                                    gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_chip_gold)
+                                }, LinearLayout.LayoutParams(dp(26), dp(26)))
+                            } else {
+                                row.addView(View(this).apply { setBackgroundResource(R.drawable.bg_chip_line) }, LinearLayout.LayoutParams(dp(26), dp(26)))
+                            }
+                            box.addView(row, lp(5))
                         }
                         box.addView(tv("★ Haupt bestimmt Fälligkeit, GiroCode und E-Rechnung. Alle angehakten Zahlarten stehen auf der Rechnung.", 12f, DIM), lp(10))
                     }

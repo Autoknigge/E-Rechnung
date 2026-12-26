@@ -7,5 +7,24 @@
         <item name="colorPrimary">@color/tanne</item>
         <item name="colorPrimaryDark">@color/tanne_dunkel</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="alertDialogTheme">@style/ERechnung.Dialog</item>
+    </style>
+
+    <!-- Einheitliches Aussehen aller Fenster: dunkle Karte mit Goldrahmen, goldene Knöpfe -->
+    <style name="ERechnung.Dialog" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
+        <item name="android:textColorPrimary">#F3EBCB</item>
+        <item name="android:textColorSecondary">#A9B8AE</item>
+        <item name="android:textColor">#F3EBCB</item>
+        <item name="colorAccent">@color/gold</item>
+        <item name="buttonBarButtonStyle">@style/ERechnung.DialogButton</item>
+        <item name="buttonBarPositiveButtonStyle">@style/ERechnung.DialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/ERechnung.DialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/ERechnung.DialogButton</item>
+    </style>
+    <style name="ERechnung.DialogButton" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:textColor">#D4AF37</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">15sp</item>
     </style>
 </resources>
