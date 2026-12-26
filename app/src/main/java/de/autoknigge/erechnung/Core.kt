@@ -22,7 +22,7 @@ data class Party(
     val bank: String = "",
     /** Nur bei Kunden: Leitweg-ID bzw. Käuferreferenz (BT-10) */
     val leitweg: String = "",
-    /** Nur bei Kunden: "business" = Unternehmer, "consumer" = Verbraucher, "" = nicht festgelegt */
+    /** Nur bei Kunden: "business" = Unternehmer mit Vorsteuerabzug, "business_nodeduct" = Unternehmer ohne Vorsteuerabzug (z. B. Kleinunternehmer), "consumer" = Verbraucher, "" = nicht festgelegt */
     val kind: String = "",
     /** Nur bei Kunden: eigene Zahlarten (Codes aus PAY_METHODS); leer = Standard des Unternehmens */
     val payMethods: List<String> = emptyList(),

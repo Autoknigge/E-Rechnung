@@ -49,7 +49,7 @@ object PdfRender {
             return if (m != null) "Sehr geehrte${if (m.groupValues[1] == "Herr") "r" else ""} $person," else "Guten Tag $person,"
         }
         val n = b.name.trim(); val w = n.split(Regex("""\s+"""))
-        val looksPerson = b.kind == "consumer" || (b.kind != "business" && w.size in 2..4 && !n.contains(Regex("""[\d&@]""")) &&
+        val looksPerson = b.kind == "consumer" || (!b.kind.startsWith("business") && w.size in 2..4 && !n.contains(Regex("""[\d&@]""")) &&
             w.all { Regex("""^\p{Lu}[\p{L}.\-]*$""").matches(it) } &&
             !Regex("""(?i)\b(GmbH|UG|KG|AG|OHG|GbR|e\.K\.|eG|Co|Gesellschaft|Verein|Stadt|Gemeinde|Service|Handel|Bau|Technik)\b""").containsMatchIn(n))
         return if (looksPerson) "Guten Tag $n," else "Sehr geehrte Damen und Herren,"
@@ -236,7 +236,7 @@ object PdfRender {
         }
 
         // Je Position Netto, Steuersatz und Brutto ausweisen, außer der Kunde ist ausdrücklich als Geschäftskunde festgelegt (Privatkunden und im Zweifel)
-        val gross = inv.buyer.kind != "business" && !inv.receipt
+        val gross = inv.buyer.kind != "business" && !inv.receipt  // "business_nodeduct" (kein Vorsteuerabzug) und alles andere: brutto
         fun tableHead(cv: Canvas) {
             cv.drawText("Pos", ML, y, bold); cv.drawText("Beschreibung", ML + 28, y, bold)
             if (gross) {

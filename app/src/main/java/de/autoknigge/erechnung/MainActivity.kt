@@ -1495,7 +1495,7 @@ class MainActivity : AppCompatActivity() {
         if (!proOk("Zahlungserinnerungen und Mahnungen gehören zur Vollversion.")) return
         val td = today()
         val kind = inv.buyer.kind.ifBlank { data.customers.firstOrNull { it.name == inv.buyer.name && it.zip == inv.buyer.zip }?.kind ?: "" }
-        val business = kind == "business"
+        val business = kind.startsWith("business")
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
         var level = nextReminderLevel(inv)
         val rg = android.widget.RadioGroup(this)
@@ -1614,11 +1614,11 @@ class MainActivity : AppCompatActivity() {
         if (!isCompany) {
             col.addView(tv("Kundenart", 12f, DIM), lp(8))
             val kindBtn = button("") { }
-            fun kindText() { kindBtn.text = "Kundenart: " + (when (kind) { "business" -> "Geschäftskunde (Unternehmer)"; "consumer" -> "Privatkunde (Verbraucher)"; else -> "nicht festgelegt" }) + "  ▾ ändern" }
+            fun kindText() { kindBtn.text = "Kundenart: " + (when (kind) { "business" -> "Geschäftskunde (mit Vorsteuerabzug)"; "business_nodeduct" -> "Geschäftskunde ohne Vorsteuerabzug"; "consumer" -> "Privatkunde (Verbraucher)"; else -> "nicht festgelegt" }) + "  ▾ ändern" }
             kindText()
             kindBtn.setOnClickListener {
                 AlertDialog.Builder(this).setTitle("Kundenart")
-                    .setItems(arrayOf("Geschäftskunde (Unternehmer)", "Privatkunde (Verbraucher)", "Nicht festgelegt")) { _, w -> kind = arrayOf("business", "consumer", "")[w]; kindText() }
+                    .setItems(arrayOf("Geschäftskunde (mit Vorsteuerabzug)", "Geschäftskunde ohne Vorsteuerabzug (z. B. Kleinunternehmer)", "Privatkunde (Verbraucher)", "Nicht festgelegt")) { _, w -> kind = arrayOf("business", "business_nodeduct", "consumer", "")[w]; kindText() }
                     .setNegativeButton("Abbrechen", null).show()
             }
             col.addView(kindBtn, lp(2))
