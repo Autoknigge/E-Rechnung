@@ -152,14 +152,34 @@ class MainActivity : AppCompatActivity() {
             mergeCatalog(items, name); after(); return
         }
         val oldName = if (old.isBlank()) "ein anderer Katalog" else "„$old“"
-        AlertDialog.Builder(this).setTitle("Nur ein Katalog")
-            .setMessage("Geladen ist schon $oldName mit ${data.catalog.size} Einträgen. Ein Unternehmen sollte nur einen Katalog nutzen, damit alle Positionen auf der Rechnung im selben Nummernsystem stehen.\n\n" +
-                "Soll der bisherige Katalog durch „$name“ ersetzt werden? Deine Rechnungen bleiben unverändert. Preise und eigene Einträge im bisherigen Katalog gehen verloren.\n\n" +
-                "Tipp: Wähle den Katalog, der den größten Teil deiner Arbeit abdeckt. Fehlende Positionen legst du einfach selbst an.")
-            .setPositiveButton("Ersetzen") { _, _ ->
-                data.catalog.clear(); data.catalogName = name; applyCatalogTypes()
-                mergeCatalog(items, name); after()
+        val keep = data.catalog.toList()
+        fun replace(carry: Boolean) {
+            data.catalog.clear(); data.catalogName = name; applyCatalogTypes()
+            mergeCatalog(items, name)
+            if (carry) {
+                val byText = HashMap<String, Int>()
+                data.catalog.forEachIndexed { i, c -> byText.putIfAbsent(c.text, i) }
+                var prices = 0; var own = 0
+                for (o in keep) {
+                    val hit = byText[o.text]
+                    if (hit != null) {
+                        if (o.price != 0.0) { data.catalog[hit] = data.catalog[hit].copy(price = o.price, unit = o.unit, vat = o.vat); prices++ }
+                    } else if (o.price != 0.0 || o.cat.trim().startsWith("950")) {
+                        data.catalog.add(o.copy(cat = "950 Eigene Positionen", nr = "")); own++
+                    }
+                }
+                assignNumbers(data.catalog)
+                Toast.makeText(this, "Übernommen: $prices Preise, $own eigene Einträge", Toast.LENGTH_LONG).show()
             }
+            after()
+        }
+        AlertDialog.Builder(this).setTitle("Katalog wechseln")
+            .setMessage("Geladen ist schon $oldName mit ${data.catalog.size} Einträgen. Ein Unternehmen sollte nur einen Katalog nutzen, damit alle Positionen auf der Rechnung im selben Nummernsystem stehen.\n\n" +
+                "Soll er durch „$name“ ersetzt werden? Deine Rechnungen bleiben unverändert.\n\n" +
+                "„Mit meinen Preisen“: Eingetragene Preise, Einheiten und Steuersätze werden übernommen, wo es dieselbe Bezeichnung im neuen Katalog gibt. Eigene Einträge und Positionen mit Preis, die es dort nicht gibt, kommen in die Gruppe „950 Eigene Positionen“. Deine Pakete bleiben immer erhalten.\n\n" +
+                "„Ohne Übernahme“: Der neue Katalog kommt unverändert, Preise und eigene Einträge des alten gehen verloren.")
+            .setPositiveButton("Mit meinen Preisen") { _, _ -> replace(true) }
+            .setNeutralButton("Ohne Übernahme") { _, _ -> replace(false) }
             .setNegativeButton("Abbrechen", null).show()
     }
 
@@ -850,6 +870,7 @@ class MainActivity : AppCompatActivity() {
         current = { catalogOverview(list) }
         backStack.clear(); backStack.add { home() }
         show("Katalog-Vorlagen", { backStack.clear(); home() }) { col ->
+            if (data.catalog.isNotEmpty()) col.addView(tv("Für dieses Unternehmen ist „${data.catalogName.ifBlank { "ein eigener Katalog" }}“ geladen (${data.catalog.size} Einträge). Wählst du einen anderen, fragt die App, ob deine Preise und eigenen Einträge übernommen werden sollen.", 13f, GOLD), lp(4, 6))
             if (list == null) {
                 col.addView(tv("Liste wird geladen …", 14f, DIM), lp(8))
                 Thread {
