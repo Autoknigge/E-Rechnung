@@ -2093,12 +2093,10 @@ class MainActivity : AppCompatActivity() {
             var alt = inv.payAlt.toMutableList()
             fun allowed() = allowedMethods(data.payMethods, inv.buyer.payMethods)
             val methodBtn = if (!inv.credit) button("") { } else null
-            val altBtn = if (!inv.credit && !inv.offer && !inv.receipt) button("") { } else null
-            fun altText() { altBtn?.text = "Weitere Zahlarten: " + (alt.filter { it != method }.map { payMethodName(it) }.joinToString(", ").ifBlank { "keine" }) + "  ▾" }
+            val multi = !inv.credit && !inv.offer && !inv.receipt
             if (methodBtn != null) {
                 col.addView(tv("Zahlart", 12f, DIM), lp(10))
                 col.addView(methodBtn, lp(2))
-                if (altBtn != null) { altText(); col.addView(altBtn, lp(6)) }
             }
             val cashT = tv("", 13f, BAD, true)
             col.addView(cashT, lp(6))
@@ -2290,22 +2288,44 @@ class MainActivity : AppCompatActivity() {
                 updSum()
             }
             fun applyMethod() {
-                methodBtn?.text = "Zahlart: " + payMethodName(method) + "  ▾"
-                alt.remove(method); altText()
+                alt.remove(method)
+                methodBtn?.text = if (multi) "Zahlarten: " + (listOf(method) + alt).joinToString(", ") { payMethodName(it) } + "  ▾" else "Zahlart: " + payMethodName(method) + "  ▾"
                 val tr = method == "transfer"
                 dueBox.visibility = if (tr || inv.offer) View.VISIBLE else View.GONE
                 updSum()
             }
             methodBtn?.setOnClickListener {
+                if (multi) {
+                    val list = (allowed() + method).distinct()
+                    val sel = linkedSetOf(method).apply { addAll(alt.filter { it in list }) }
+                    var main = method
+                    val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(4)) }
+                    fun redraw() {
+                        box.removeAllViews()
+                        for (code in list) {
+                            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+                            val cb = CheckBox(this).apply { text = payMethodName(code); setTextColor(INK); textSize = 16f; isChecked = code in sel }
+                            row.addView(cb, LinearLayout.LayoutParams(0, WRAP, 1f))
+                            cb.setOnCheckedChangeListener { _, on ->
+                                if (on) sel.add(code) else sel.remove(code)
+                                if (sel.isEmpty()) sel.add(code)
+                                if (main !in sel) main = sel.first()
+                                redraw()
+                            }
+                            if (code == main) row.addView(tv("★ Haupt", 13f, GOLD, true))
+                            else if (code in sel) row.addView(tv("als Haupt", 13f, DIM).apply { setPadding(dp(8), dp(8), dp(4), dp(8)); setOnClickListener { main = code; redraw() } })
+                            box.addView(row)
+                        }
+                        box.addView(tv("★ Haupt bestimmt Fälligkeit, GiroCode und E-Rechnung. Alle angehakten Zahlarten stehen auf der Rechnung.", 12f, DIM), lp(10))
+                    }
+                    redraw()
+                    AlertDialog.Builder(this).setTitle("Zahlarten").setView(ScrollView(this).apply { addView(box) })
+                        .setPositiveButton("OK") { _, _ -> method = main; alt = sel.filter { it != main }.toMutableList(); applyMethod() }
+                        .setNegativeButton("Abbrechen", null).show()
+                    return@setOnClickListener
+                }
                 AlertDialog.Builder(this).setTitle("Zahlart")
                     .setItems(allowed().map { payMethodName(it) }.toTypedArray()) { _, w -> method = allowed()[w]; applyMethod() }
-                    .setNegativeButton("Abbrechen", null).show()
-            }
-            altBtn?.setOnClickListener {
-                val opts = allowed().filter { it != method }
-                val checked = BooleanArray(opts.size) { opts[it] in alt }
-                AlertDialog.Builder(this).setTitle("Weitere Zahlarten").setMultiChoiceItems(opts.map { payMethodName(it) }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
-                    .setPositiveButton("OK") { _, _ -> alt = opts.filterIndexed { i, _ -> checked[i] }.toMutableList(); altText() }
                     .setNegativeButton("Abbrechen", null).show()
             }
             for (e in listOf(discE, skE, skDE)) e?.addTextChangedListener(object : android.text.TextWatcher {
