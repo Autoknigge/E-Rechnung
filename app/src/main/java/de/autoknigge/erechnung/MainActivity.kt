@@ -144,6 +144,55 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    /** Sind eigene Preise, Einträge oder Pakete vorhanden, vorher eine Datensicherung vorschlagen. */
+    private fun suggestBackup(go: () -> Unit) {
+        val ind = Merker.individual(data.catalog).size
+        val pk = paketList().size
+        if (ind == 0 && pk == 0) { go(); return }
+        AlertDialog.Builder(this).setTitle("Erst eine Datensicherung machen?")
+            .setMessage("Du hast schon Eigenes eingetragen: " + listOf(if (ind > 0) "$ind eigene Preise oder Einträge im Katalog" else "", if (pk > 0) "$pk Pakete" else "").filter { it.isNotBlank() }.joinToString(" und ") + ". Eine Datensicherung ist der sicherste Weg, nichts zu verlieren. Sie dauert nur einen Moment.")
+            .setPositiveButton("Sicherung jetzt senden") { _, _ -> sendBackup(); Toast.makeText(this, "Starte die Aktion danach noch einmal.", Toast.LENGTH_LONG).show() }
+            .setNeutralButton("Weiter ohne Sicherung") { _, _ -> go() }
+            .setNegativeButton("Abbrechen", null).show()
+    }
+
+    /** Preise zurück auf „offen“ und eigene Einträge löschen. Der Katalog bleibt. Pakete bleiben. */
+    private fun resetMyChanges() = suggestBackup {
+        AlertDialog.Builder(this).setTitle("Meine Änderungen entfernen?")
+            .setMessage("Alle von dir eingetragenen Preise werden wieder leer, und deine eigenen Einträge in „950 Eigene Positionen“ werden gelöscht. Der Katalog bleibt. Deine Rechnungen und Pakete bleiben unverändert. Die Änderungen werden nicht gemerkt.\n\nHinweis: Hast du bei einem Eintrag nur die Einheit oder den Steuersatz geändert, bleibt das stehen. Für den vollen Auslieferungszustand lade den Katalog über „Katalogauswahl online“ neu, mit „Ohne Übernahme“.")
+            .setPositiveButton("Entfernen") { _, _ ->
+                val n = data.catalog.count { it.price != 0.0 || Merker.isOwn(it) }
+                data.catalog.removeAll { Merker.isOwn(it) }
+                for (i in data.catalog.indices) if (data.catalog[i].price != 0.0) data.catalog[i] = data.catalog[i].copy(price = 0.0)
+                data.catalogMerker.remove(Merker.key(data.catalogName))
+                assignNumbers(data.catalog); persist()
+                Toast.makeText(this, "$n Änderungen entfernt", Toast.LENGTH_LONG).show(); catalog()
+            }.setNegativeButton("Abbrechen", null).show()
+    }
+
+    /** Katalog entfernen, damit der Nutzer einen eigenen aufbauen kann. Der Standardkatalog lässt sich jederzeit wieder laden. */
+    private fun startOwnCatalog() = suggestBackup {
+        AlertDialog.Builder(this).setTitle("Eigenen Katalog neu beginnen?")
+            .setMessage("Der geladene Katalog (${data.catalog.size} Einträge) wird entfernt, und du baust danach deinen eigenen auf. Deine Preise und eigenen Einträge werden gemerkt. Deine Rechnungen und Pakete bleiben unverändert.\n\n" +
+                "Einen Standardkatalog kannst du jederzeit wieder über „Katalogauswahl online“ laden, die Auswahl bleibt bestehen. Ein eigener Katalog kann nicht mit Standardkatalogen vermischt werden: Lädst du später einen, ersetzt er deinen, nach einer Rückfrage.")
+            .setPositiveButton("Neu beginnen") { _, _ ->
+                rememberCatalog(); data.catalog.clear(); data.catalogName = ""; data.catalogId = ""
+                getSharedPreferences("katalog", MODE_PRIVATE).edit().remove("name" + Profiles.suffix(Profiles.active(this))).apply(); persist()
+                Toast.makeText(this, "Katalog entfernt. Lege jetzt eigene Einträge an.", Toast.LENGTH_LONG).show(); catalog()
+            }.setNegativeButton("Abbrechen", null).show()
+    }
+
+    /** Eigenen Katalog benennen (Standardkataloge behalten ihren Namen). */
+    private fun renameCatalog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(6), dp(18), 0) }
+        val f = field(box, "Name des Katalogs (z. B. Mein Katalog Werkstatt)", data.catalogName)
+        AlertDialog.Builder(this).setTitle("Katalog umbenennen").setView(box)
+            .setPositiveButton("Speichern") { _, _ ->
+                val n = f.text.toString().trim()
+                if (n.isNotBlank()) { data.catalogMerker.remove(Merker.key(data.catalogName)); data.catalogName = n; persist(); catalog() }
+            }.setNegativeButton("Abbrechen", null).show()
+    }
+
     /** Gemerkte Preise und eigene Einträge für diesen Katalog anbieten (früher benutzt, dann gewechselt oder gelöscht). */
     private fun offerMerker(name: String, id: String, after: () -> Unit) {
         val saved = Merker.find(data.catalogMerker, name, id)
@@ -1123,7 +1172,7 @@ class MainActivity : AppCompatActivity() {
             mgB.setOnClickListener { val on = mg.visibility == View.GONE; mg.visibility = if (on) View.VISIBLE else View.GONE; mgB.text = if (on) "Katalog verwalten  ▴" else "Katalog verwalten  ▾" }
             col.addView(mgB, lp(8))
             col.addView(mg, lp(0))
-            if (!have) mg.addView(tv("Du hast noch keinen Katalog. Lade einen fertigen Katalog für dein Gewerbe herunter oder lege eigene Einträge an.", 13f, DIM), lp(8, 2))
+            if (!have) mg.addView(tv("Du hast noch keinen Katalog. Lade einen fertigen Katalog für dein Gewerbe oder baue deinen eigenen auf: Mit „＋ Eigener Eintrag“ legst du Gruppen, Nummern, Preise und Einheiten selbst an. Ein eigener Katalog kann nicht mit Standardkatalogen vermischt werden.", 13f, DIM), lp(8, 2))
             else mg.addView(tv("Aktueller Katalog: ${data.catalogName.ifBlank { "eigener Katalog" }} mit ${data.catalog.size} Einträgen.", 13f, DIM), lp(8, 2))
             mg.addView(button("Katalogauswahl online", !have) { catalogOverview() }, lp(8))
             mg.addView(tv("Fertige Kataloge für dein Gewerbe suchen, ansehen und laden.", 12f, DIM), lp(2))
@@ -1140,10 +1189,10 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: Exception) {}
             }, lp(8))
             if (have) mg.addView(button("Steuersatz im ganzen Katalog ändern") { changeCatalogVat() }, lp(8))
-            if (have) mg.addView(button("Ganzen Katalog löschen") {
-                AlertDialog.Builder(this).setMessage("Alle ${data.catalog.size} Katalogeinträge löschen? Deine Rechnungen und Pakete bleiben unverändert. Deine Preise und eigenen Einträge werden gemerkt und können beim nächsten Laden dieses Katalogs wieder eingespielt werden.")
-                    .setPositiveButton("Löschen") { _, _ -> rememberCatalog(); data.catalog.clear(); data.catalogName = ""; data.catalogId = ""; getSharedPreferences("katalog", MODE_PRIVATE).edit().remove("name" + Profiles.suffix(Profiles.active(this))).apply(); persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
-            }, lp(8))
+            if (have) mg.addView(button("Meine Änderungen aus dem Katalog entfernen") { resetMyChanges() }, lp(8))
+            if (have && data.catalogId.isBlank()) mg.addView(button("Katalog umbenennen") { renameCatalog() }, lp(8))
+            if (have) mg.addView(button("Eigenen Katalog neu beginnen") { startOwnCatalog() }, lp(8))
+            if (have && data.catalogId.isBlank()) mg.addView(tv("Dein eigener Katalog kann nicht mit Standardkatalogen vermischt werden. Lädst du später einen Standardkatalog, ersetzt er deinen. Du wirst vorher gefragt, und deine Einträge werden gemerkt.", 12f, DIM), lp(4))
             col.addView(tv("${data.catalog.size} Einträge", 15f, GOLD, true), lp(16, 4))
             val q = field(col, "Suchen: Artikelnummer (z. B. 610) oder Anfang (z. B. kup)", "")
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
