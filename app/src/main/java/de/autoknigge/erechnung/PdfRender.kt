@@ -235,10 +235,17 @@ object PdfRender {
             y += 26
         }
 
+        // Je Position Netto, Steuersatz und Brutto ausweisen, außer der Kunde ist ausdrücklich als Geschäftskunde festgelegt (Privatkunden und im Zweifel)
+        val gross = inv.buyer.kind != "business" && !inv.receipt
         fun tableHead(cv: Canvas) {
             cv.drawText("Pos", ML, y, bold); cv.drawText("Beschreibung", ML + 28, y, bold)
+            if (gross) {
+                cv.drawText("Menge", 322f, y, rightBold); cv.drawText("Einzel netto", 385f, y, rightBold)
+                cv.drawText("USt", 418f, y, rightBold); cv.drawText("Netto", 475f, y, rightBold); cv.drawText("Brutto", MR, y, rightBold)
+            } else {
             cv.drawText("Menge", 370f, y, rightBold); cv.drawText("Einzelpreis", 440f, y, rightBold)
             cv.drawText("USt", 480f, y, rightBold); cv.drawText("Gesamt", MR, y, rightBold)
+            }
             y += 5; cv.drawLine(ML, y, MR, y, line); y += 14
         }
 
@@ -254,13 +261,21 @@ object PdfRender {
             val lines = mutableListOf<String>()
             for (w in words) {
                 val test = if (lineTxt.isEmpty()) w else "$lineTxt $w"
-                if (ink.measureText(test) > 250f && lineTxt.isNotEmpty()) { lines += lineTxt; lineTxt = w } else lineTxt = test
+                if (ink.measureText(test) > (if (gross) 185f else 250f) && lineTxt.isNotEmpty()) { lines += lineTxt; lineTxt = w } else lineTxt = test
             }
             if (lineTxt.isNotEmpty()) lines += lineTxt
+            if (gross) {
+                cv.drawText("${qtyText(p.qty)} ${unitName(p.unit)}", 322f, y, right)
+                cv.drawText(money(bd(p.price)), 385f, y, right)
+                cv.drawText(if (inv.kleinunternehmer) "–" else "${qtyText(p.vat)} %", 418f, y, right)
+                cv.drawText(money(lineTotal(p)), 475f, y, right)
+                cv.drawText(money(lineGross(p, inv.kleinunternehmer)), MR, y, right)
+            } else {
             cv.drawText("${qtyText(p.qty)} ${unitName(p.unit)}", 370f, y, right)
             cv.drawText(money(bd(p.price)), 440f, y, right)
             cv.drawText(if (inv.kleinunternehmer) "–" else "${qtyText(p.vat)} %", 480f, y, right)
             cv.drawText(money(lineTotal(p)), MR, y, right)
+            }
             lines.forEachIndexed { k, l -> cv.drawText(l, ML + 28, y + k * 12f, ink) }
             y += maxOf(lines.size, 1) * 12f + 6
         }
@@ -282,6 +297,7 @@ object PdfRender {
         y += 14
         val notes = mutableListOf<String>()
         if (inv.kleinunternehmer) notes += "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet."
+        else if (gross) notes += "Die Bruttobeträge je Position enthalten die Umsatzsteuer und sind rechnerisch gerundet" + (if (t.allowance.signum() > 0) " (vor Rabatt)" else "") + ". Maßgeblich sind die Summen unten."
         vehicleLine(inv)?.let { notes += it }
         inv.objs.map { Objekte.line(it) }.filter { it.isNotBlank() }.forEach { notes += it }
         if (inv.propertyAddr.isNotBlank()) notes += "Objekt: " + inv.propertyAddr.trim()
