@@ -259,7 +259,8 @@ object Store {
             val tmp = File(ctx.filesDir, "daten${Profiles.suffix(i)}.json.tmp")
             tmp.writeText(json)
             if (!tmp.renameTo(file(ctx, i))) { file(ctx, i).writeText(json); tmp.delete() }
-            if (i == Profiles.active(ctx)) Backup.write(ctx, "E-Rechnung-Daten.json", "application/json", json.toByteArray())
+            if (i == Profiles.active(ctx) && Backup.write(ctx, "E-Rechnung-Daten.json", "application/json", json.toByteArray()))
+                ctx.getSharedPreferences("sicherung", Context.MODE_PRIVATE).edit().putLong("folder_last", System.currentTimeMillis()).apply()
         } catch (e: Exception) {}
     }
 

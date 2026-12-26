@@ -1051,6 +1051,14 @@ class MainActivity : AppCompatActivity() {
             col.addView(button("＋ Eigener Eintrag") {
                 editCatItem(CatItem("950 Eigene Positionen", "")) { n -> if (n != null && n.text.isNotBlank()) { data.catalog.add(n); assignNumbers(data.catalog); persist(); catalog() } }
             }, lp(8))
+            run {
+                val sp = getSharedPreferences("sicherung", MODE_PRIVATE)
+                val fmt = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.GERMANY)
+                fun at(k: String) = sp.getLong(k, 0L).let { if (it > 0) fmt.format(java.util.Date(it)) else "noch nie" }
+                val txt = (if (Backup.tree(this) != null) "Zuletzt im Sicherungsordner gespeichert: ${at("folder_last")}\n" else "Kein Sicherungsordner eingerichtet.\n") +
+                    "Zuletzt als Sicherungsdatei gesendet: ${at("last")}"
+                col.addView(tv(txt, 12f, DIM), lp(10, 2))
+            }
             val mg = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = if (have) View.GONE else View.VISIBLE }
             val mgB = button(if (have) "Katalog verwalten  ▾" else "Katalog verwalten  ▴") {}
             mgB.setOnClickListener { val on = mg.visibility == View.GONE; mg.visibility = if (on) View.VISIBLE else View.GONE; mgB.text = if (on) "Katalog verwalten  ▴" else "Katalog verwalten  ▾" }
