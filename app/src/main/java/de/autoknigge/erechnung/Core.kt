@@ -116,6 +116,8 @@ data class Invoice(
     val custSigDate: String = "",
     /** Zahlart: transfer = Überweisung, cash = Barzahlung bei Übergabe, card = Kartenzahlung vor Ort */
     val payMethod: String = "transfer",
+    /** Weitere Zahlarten, die der Kunde zusätzlich nutzen darf (Codes aus PAY_METHODS). Die Hauptzahlart (payMethod) bestimmt Fälligkeit, QR-Code und E-Rechnung. */
+    val payAlt: List<String> = emptyList(),
     /** Verschickte Zahlungserinnerungen/Mahnungen: "yyyy-MM-dd|Stufe" (1 = Zahlungserinnerung, 2 = Mahnung) */
     val reminders: List<String> = emptyList(),
     /** Barverkauf ohne Kundenangabe (Kleinbetragsrechnung bis 250 € brutto, § 33 UStDV): nur als PDF, ohne Käuferdaten */
@@ -137,6 +139,12 @@ fun allowedMethods(company: List<String>, customer: List<String>): List<String> 
     val all = PAY_METHODS.map { it.first }
     val l = (if (customer.isNotEmpty()) customer else company).filter { it in all }
     return if (l.isEmpty()) all else l
+}
+
+/** Satz mit den zusätzlich erlaubten Zahlarten, leer wenn keine. */
+fun payAltText(inv: Invoice): String {
+    val l = inv.payAlt.filter { it != inv.payMethod && PAY_METHODS.any { m -> m.first == it } }
+    return if (l.isEmpty() || inv.credit || inv.offer || inv.receipt) "" else "Alternativ ist auch möglich: " + l.joinToString(", ") { payVerb(it) } + "."
 }
 
 /** Wie bezahlt wird, als Satzteil: „bar“, „per PayPal“ … */
@@ -381,7 +389,7 @@ fun buildXml(inv: Invoice, profile: Profile): String {
     val terms = when {
         method != "transfer" -> "Zahlbar ${payVerb(method)} bei Übergabe bzw. Fertigstellung."
         else -> "Zahlbar bis ${due.split("-").reversed().joinToString(".")} ohne Abzug."
-    }
+    } + payAltText(inv).let { if (it.isBlank()) "" else " $it" }
     sb.append("<ram:SpecifiedTradePaymentTerms><ram:Description>${esc(terms)}$skonto</ram:Description>")
     sb.append("<ram:DueDateDateTime><udt:DateTimeString format=\"102\">${d8(due)}</udt:DateTimeString></ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms>")
     sb.append("<ram:SpecifiedTradeSettlementHeaderMonetarySummation>")

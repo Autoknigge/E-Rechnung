@@ -2087,11 +2087,15 @@ class MainActivity : AppCompatActivity() {
             val dateE = dateField(col, if (inv.receipt) "Datum" else if (inv.offer) "Angebotsdatum" else "Rechnungsdatum", inv.date)
             val svcE = if (!inv.offer) dateField(col, "Leistungsdatum", inv.serviceDate.ifBlank { inv.date }) else null
             var method = inv.payMethod
+            var alt = inv.payAlt.toMutableList()
             fun allowed() = allowedMethods(data.payMethods, inv.buyer.payMethods)
             val methodBtn = if (!inv.credit) button("") { } else null
+            val altBtn = if (!inv.credit && !inv.offer && !inv.receipt) button("") { } else null
+            fun altText() { altBtn?.text = "Weitere Zahlarten: " + (alt.filter { it != method }.map { payMethodName(it) }.joinToString(", ").ifBlank { "keine" }) + "  ▾" }
             if (methodBtn != null) {
                 col.addView(tv("Zahlart", 12f, DIM), lp(10))
                 col.addView(methodBtn, lp(2))
+                if (altBtn != null) { altText(); col.addView(altBtn, lp(6)) }
             }
             val cashT = tv("", 13f, BAD, true)
             col.addView(cashT, lp(6))
@@ -2250,7 +2254,7 @@ class MainActivity : AppCompatActivity() {
                     buyerRef = buyerRefE.text.toString().trim(), orderRef = orderE.text.toString().trim(), plate = plateE.text.toString().trim().uppercase(), fin = finE.text.toString().replace(" ", "").trim().uppercase(), vehMake = Makes.fix(makeE.text.toString()), vehEz = ezE.text.toString().trim().let { normMonthYear(it, "ez") ?: it }, huDate = huE.text.toString().trim().let { normMonthYear(it, "hu") ?: it }, hsn = hsnE.text.toString().replace(" ", "").trim().uppercase(), tsn = tsnE.text.toString().replace(" ", "").trim().uppercase(), propertyAddr = propE.text.toString().trim(),
                     kleinunternehmer = klein.isChecked, note = noteE.text.toString().trim(), seller = data.company,
                     discountPct = numOf(discE).coerceIn(0.0, 100.0), skontoPct = sp, skontoDays = if (sp > 0.0) sd else 0,
-                    sign = signCb.isChecked, payMethod = method, objs = selObjs.toList()
+                    sign = signCb.isChecked, payMethod = method, payAlt = alt.filter { it != method }, objs = selObjs.toList()
                 )
             }
 
@@ -2284,6 +2288,7 @@ class MainActivity : AppCompatActivity() {
             }
             fun applyMethod() {
                 methodBtn?.text = "Zahlart: " + payMethodName(method) + "  ▾"
+                alt.remove(method); altText()
                 val tr = method == "transfer"
                 dueBox.visibility = if (tr || inv.offer) View.VISIBLE else View.GONE
                 updSum()
@@ -2291,6 +2296,13 @@ class MainActivity : AppCompatActivity() {
             methodBtn?.setOnClickListener {
                 AlertDialog.Builder(this).setTitle("Zahlart")
                     .setItems(allowed().map { payMethodName(it) }.toTypedArray()) { _, w -> method = allowed()[w]; applyMethod() }
+                    .setNegativeButton("Abbrechen", null).show()
+            }
+            altBtn?.setOnClickListener {
+                val opts = allowed().filter { it != method }
+                val checked = BooleanArray(opts.size) { opts[it] in alt }
+                AlertDialog.Builder(this).setTitle("Weitere Zahlarten").setMultiChoiceItems(opts.map { payMethodName(it) }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+                    .setPositiveButton("OK") { _, _ -> alt = opts.filterIndexed { i, _ -> checked[i] }.toMutableList(); altText() }
                     .setNegativeButton("Abbrechen", null).show()
             }
             for (e in listOf(discE, skE, skDE)) e?.addTextChangedListener(object : android.text.TextWatcher {
@@ -2672,7 +2684,7 @@ class MainActivity : AppCompatActivity() {
                     val r = newInvoice(false).copy(
                         buyer = inv.buyer, positions = inv.positions, kleinunternehmer = inv.kleinunternehmer, buyerRef = inv.buyerRef,
                         orderRef = inv.orderRef, plate = inv.plate, fin = inv.fin, vehMake = inv.vehMake, vehEz = inv.vehEz, hsn = inv.hsn, tsn = inv.tsn, huDate = inv.huDate, objs = inv.objs, propertyAddr = inv.propertyAddr, discountPct = inv.discountPct, skontoPct = inv.skontoPct, skontoDays = inv.skontoDays,
-                        offerRef = inv.number, sign = inv.sign, payMethod = inv.payMethod
+                        offerRef = inv.number, sign = inv.sign, payMethod = inv.payMethod, payAlt = inv.payAlt
                     )
                     backStack.clear(); editInvoice(r, true)
                 }, lp(10))
