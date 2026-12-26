@@ -20,6 +20,8 @@ data class Party(
     val iban: String = "",
     val bic: String = "",
     val bank: String = "",
+    /** Nur beim Unternehmen: Zahlungslink, z. B. PayPal.Me (wird gedruckt, wenn PayPal als Zahlart erlaubt ist) */
+    val payLink: String = "",
     /** Nur bei Kunden: Leitweg-ID bzw. Käuferreferenz (BT-10) */
     val leitweg: String = "",
     /** Nur bei Kunden: "business" = Unternehmer mit Vorsteuerabzug, "business_nodeduct" = Unternehmer ohne Vorsteuerabzug (z. B. Kleinunternehmer), "consumer" = Verbraucher, "" = nicht festgelegt */
@@ -139,6 +141,18 @@ fun allowedMethods(company: List<String>, customer: List<String>): List<String> 
     val all = PAY_METHODS.map { it.first }
     val l = (if (customer.isNotEmpty()) customer else company).filter { it in all }
     return if (l.isEmpty()) all else l
+}
+
+/** Zahlungslink (PayPal.Me o. Ä.) für den Beleg, mit Betrag bei PayPal.Me; null, wenn keiner nötig oder hinterlegt. */
+fun payLinkUrl(inv: Invoice): String? {
+    var l = inv.seller.payLink.trim()
+    if (l.isBlank() || inv.credit || inv.offer || inv.receipt) return null
+    if (inv.payMethod != "paypal" && "paypal" !in inv.payAlt) return null
+    if (!l.startsWith("http://", true) && !l.startsWith("https://", true)) l = "https://$l"
+    val total = totals(inv).gross
+    if (total.signum() <= 0) return null
+    if (l.contains("paypal.me", true) && l.trimEnd('/').substringAfter("paypal.me/", "").let { it.isNotBlank() && !it.contains("/") }) l = l.trimEnd('/') + "/" + total.setScale(2, RoundingMode.HALF_UP).toPlainString() + "EUR"
+    return l
 }
 
 /** Satz mit den zusätzlich erlaubten Zahlarten, leer wenn keine. */

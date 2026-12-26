@@ -317,6 +317,7 @@ object PdfRender {
             if (inv.payMethod != "transfer") notes += if (paidNow) "Der Betrag wurde am ${fmtDate(last)} ${payVerb(inv.payMethod)} bezahlt. Vielen Dank." else "Zahlung ${payVerb(inv.payMethod)} bei Übergabe bzw. Fertigstellung."
             else notes += "Bitte überweisen Sie den Betrag bis ${fmtDate(inv.dueDate.ifBlank { inv.date })} unter Angabe der Rechnungsnummer auf das unten genannte Konto."
             if (!paidNow) payAltText(inv).let { if (it.isNotBlank()) notes += it }
+            if (!paidNow) payLinkUrl(inv)?.let { notes += "Zahlung per PayPal: $it" }
         }
         huNotice(inv)?.let { notes += it }
         for (n in notes) {
@@ -367,25 +368,31 @@ object PdfRender {
             }
             y = top + boxH + 24
         }
-        epcPayload(inv)?.let { payload ->
-            try {
-                val bits = com.google.zxing.qrcode.QRCodeWriter().encode(
-                    payload, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0,
-                    mapOf(com.google.zxing.EncodeHintType.CHARACTER_SET to "UTF-8", com.google.zxing.EncodeHintType.MARGIN to 0,
-                        com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M)
-                )
-                val size = 96f
-                if (y > 772 - size - 8) cv = newPage()
-                y = 772 - size
-                val cell = size / bits.width
-                val black = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
-                for (xx in 0 until bits.width) for (yy in 0 until bits.height) {
-                    if (bits.get(xx, yy)) cv.drawRect(ML + xx * cell, y + yy * cell, ML + (xx + 1) * cell, y + (yy + 1) * cell, black)
-                }
-                cv.drawText("GiroCode: Mit der Banking-App scannen,", ML + size + 14, y + 40, ink)
-                cv.drawText("dann sind IBAN, Betrag und Verwendungszweck ausgefüllt.", ML + size + 14, y + 53, ink)
-                y += size + 8
-            } catch (e: Exception) {}
+        val giro = epcPayload(inv)
+        val pay = payLinkUrl(inv)
+        if (giro != null || pay != null) {
+            val size = 96f
+            fun qr(payload: String, x0: Float, y0: Float, l1: String, l2: String) {
+                try {
+                    val bits = com.google.zxing.qrcode.QRCodeWriter().encode(
+                        payload, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0,
+                        mapOf(com.google.zxing.EncodeHintType.CHARACTER_SET to "UTF-8", com.google.zxing.EncodeHintType.MARGIN to 0,
+                            com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M)
+                    )
+                    val cell = size / bits.width
+                    val black = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
+                    for (xx in 0 until bits.width) for (yy in 0 until bits.height) {
+                        if (bits.get(xx, yy)) cv.drawRect(x0 + xx * cell, y0 + yy * cell, x0 + (xx + 1) * cell, y0 + (yy + 1) * cell, black)
+                    }
+                    cv.drawText(l1, x0 + size + 10, y0 + 40, small)
+                    cv.drawText(l2, x0 + size + 10, y0 + 52, small)
+                } catch (e: Exception) {}
+            }
+            if (y > 772 - size - 8) cv = newPage()
+            y = 772 - size
+            if (giro != null) qr(giro, ML, y, "GiroCode für die Überweisung:", "mit der Banking-App scannen.")
+            if (pay != null) qr(pay, if (giro != null) 310f else ML, y, "PayPal: Scannen und bezahlen.", "Betrag ist eingetragen.")
+            y += size + 8
         }
         pg?.let { footer(c!!); doc.finishPage(it) }
         val out = ByteArrayOutputStream()

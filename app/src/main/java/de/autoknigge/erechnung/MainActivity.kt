@@ -1639,6 +1639,7 @@ class MainActivity : AppCompatActivity() {
         var bic: EditText? = null
         var bank: EditText? = null
         var leit: EditText? = null
+        var payl: EditText? = null
         if (isCompany) {
             tax = field(col, "Steuernummer (wenn keine USt-IdNr.)", p.taxNo)
         }
@@ -1649,6 +1650,8 @@ class MainActivity : AppCompatActivity() {
             iban = field(col, "IBAN", p.iban, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             bic = field(col, "BIC (optional)", p.bic, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             bank = field(col, "Bank (optional)", p.bank)
+            payl = field(col, "PayPal-Link (optional, z. B. paypal.me/DeinName)", p.payLink, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+            col.addView(tv("Wird mit QR-Code auf die Rechnung gedruckt, wenn PayPal als Zahlart gewählt ist. Bei PayPal.Me trägt die App den Rechnungsbetrag automatisch ein.", 12f, DIM), lp(2))
         } else {
             leit = field(col, "Leitweg-ID / Käuferreferenz (bei Behörden Pflicht)", p.leitweg)
         }
@@ -1691,7 +1694,7 @@ class MainActivity : AppCompatActivity() {
                 vatId = vat.text.toString().replace(" ", "").trim(), taxNo = tax?.text?.toString()?.trim() ?: "",
                 email = mail.text.toString().trim(), phone = phone.text.toString().trim(), mobile = mobile.text.toString().trim(),
                 iban = iban?.text?.toString()?.replace(" ", "")?.trim() ?: "", bic = bic?.text?.toString()?.trim() ?: "",
-                bank = bank?.text?.toString()?.trim() ?: "", leitweg = leit?.text?.toString()?.trim() ?: "", kind = kind, payMethods = pms,
+                bank = bank?.text?.toString()?.trim() ?: "", payLink = payl?.text?.toString()?.trim() ?: "", leitweg = leit?.text?.toString()?.trim() ?: "", kind = kind, payMethods = pms,
                 discountPct = (discE?.text?.toString()?.replace(',', '.')?.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0), hourlyRate = (rateE?.text?.toString()?.replace(',', '.')?.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
             )
         }
