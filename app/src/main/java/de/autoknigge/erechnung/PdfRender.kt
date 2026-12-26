@@ -241,7 +241,7 @@ object PdfRender {
             cv.drawText("Pos", ML, y, bold); cv.drawText("Beschreibung", ML + 28, y, bold)
             if (gross) {
                 cv.drawText("Menge", 340f, y, rightBold); cv.drawText("Einzelpreis", 407f, y, rightBold)
-                cv.drawText("USt", 438f, y, rightBold); cv.drawText("Betrag", 493f, y, rightBold); cv.drawText("Betrag", MR, y, rightBold)
+                cv.drawText("USt", 442f, y, rightBold); cv.drawText("Betrag", 493f, y, rightBold); cv.drawText("Betrag", MR, y, rightBold)
                 y += 12f
                 cv.drawText("netto", 407f, y, rightBold); cv.drawText("netto", 493f, y, rightBold); cv.drawText("brutto", MR, y, rightBold)
             } else {
@@ -269,7 +269,7 @@ object PdfRender {
             if (gross) {
                 cv.drawText("${qtyText(p.qty)} ${unitName(p.unit)}", 340f, y, right)
                 cv.drawText(money(bd(p.price)), 407f, y, right)
-                cv.drawText(if (inv.kleinunternehmer) "–" else "${qtyText(p.vat)} %", 438f, y, right)
+                cv.drawText(if (inv.kleinunternehmer) "–" else "${qtyText(p.vat)} %", 442f, y, right)
                 cv.drawText(money(lineTotal(p)), 493f, y, right)
                 cv.drawText(money(lineGross(p, inv.kleinunternehmer)), MR, y, right)
             } else {
