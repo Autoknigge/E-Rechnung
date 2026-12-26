@@ -1046,6 +1046,14 @@ class MainActivity : AppCompatActivity() {
         backStack.clear(); backStack.add { home() }
         show("Mein Katalog", { backStack.clear(); home() }) { col ->
             col.addView(tv("Vorlagen für Rechnungspositionen. Beim Schreiben einer Rechnung wählst du sie mit „＋ Aus Katalog“. Tippe auf einen Eintrag, um Preis, Einheit oder Steuersatz einzutragen.", 13f, DIM), lp(2, 8))
+            col.addView(tv("Meine Pakete", 15f, GOLD, true), lp(10, 4))
+            col.addView(tv("Eigene Pauschalen aus mehreren Positionen, z. B. Ölwechsel mit Öl, Filter, Arbeitszeit und Entsorgung. Im Beleg fügst du sie mit „＋ Paket einfügen“ ein.", 13f, DIM), lp(2, 4))
+            paketList().forEach { p ->
+                val t = tv((if (p.nr.isNotBlank()) p.nr + "  " else "") + p.name + "\n${p.pos.size} Positionen · ${money(Pakete.sum(p))} € netto · " + (if (p.zus) "zusammengefasst" else "aufgelistet"), 14f, INK).apply { setPadding(0, dp(8), 0, dp(8)) }
+                t.setOnClickListener { editPaket(p) { catalog() } }
+                col.addView(t, lp(2))
+            }
+            col.addView(button("＋ Neues Paket") { editPaket(Paket("", "", "", false, emptyList())) { catalog() } }, lp(8))
             col.addView(button("Katalog für mein Gewerbe herunterladen", true) { downloadCatalog() }, lp(4))
             col.addView(button("Katalog-Vorlagen ansehen und laden") { catalogOverview() }, lp(8))
             col.addView(button("Katalogdatei importieren") { try { catPicker.launch(arrayOf("*/*")) } catch (e: Exception) {} }, lp(8))
@@ -1068,14 +1076,6 @@ class MainActivity : AppCompatActivity() {
                 AlertDialog.Builder(this).setMessage("Alle ${data.catalog.size} Katalogeinträge löschen? Deine Rechnungen bleiben unverändert.")
                     .setPositiveButton("Löschen") { _, _ -> data.catalog.clear(); data.catalogName = ""; getSharedPreferences("katalog", MODE_PRIVATE).edit().remove("name" + Profiles.suffix(Profiles.active(this))).apply(); persist(); catalog() }.setNegativeButton("Abbrechen", null).show()
             }, lp(8))
-            col.addView(tv("Meine Pakete", 15f, GOLD, true), lp(16, 4))
-            col.addView(tv("Eigene Pauschalen aus mehreren Positionen, z. B. Ölwechsel mit Öl, Filter, Arbeitszeit und Entsorgung. Im Beleg fügst du sie mit „＋ Paket einfügen“ ein.", 13f, DIM), lp(2, 4))
-            paketList().forEach { p ->
-                val t = tv((if (p.nr.isNotBlank()) p.nr + "  " else "") + p.name + "\n${p.pos.size} Positionen · ${money(Pakete.sum(p))} € netto · " + (if (p.zus) "zusammengefasst" else "aufgelistet"), 14f, INK).apply { setPadding(0, dp(8), 0, dp(8)) }
-                t.setOnClickListener { editPaket(p) { catalog() } }
-                col.addView(t, lp(2))
-            }
-            col.addView(button("＋ Neues Paket") { editPaket(Paket("", "", "", false, emptyList())) { catalog() } }, lp(8))
             col.addView(tv("${data.catalog.size} Einträge", 15f, GOLD, true), lp(16, 4))
             val q = field(col, "Suchen: Artikelnummer (z. B. 610) oder Anfang (z. B. kup)", "")
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
